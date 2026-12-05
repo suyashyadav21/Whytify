@@ -23,12 +23,15 @@ pub fn allowed_image_url(s: &str) -> bool {
         u.scheme() == "https"
             && u.username().is_empty()
             && u.password().is_none()
+            && u.port_or_known_default() == Some(443)
             && u.host_str().is_some_and(|h| {
+                let h = h.to_ascii_lowercase();
                 [
                     "ytimg.com",
                     "ggpht.com",
                     "googleusercontent.com",
                     "sndcdn.com",
+                    "audius.co",
                 ]
                 .iter()
                 .any(|d| h == *d || h.ends_with(&format!(".{d}")))
@@ -184,4 +187,30 @@ pub async fn palette_for(url: &str) -> Result<Palette, String> {
         c.put(key, palette.clone());
     }
     Ok(palette)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn image_allowlist_matches_exact_or_dot_suffix_and_rejects_lookalikes() {
+        assert!(allowed_image_url("https://audius.co/img.jpg"));
+        assert!(allowed_image_url(
+            "https://discoveryprovider.audius.co/ipfs/bafy/480x480.jpg"
+        ));
+        assert!(allowed_image_url(
+            "https://i.ytimg.com/vi/abc/hqdefault.jpg"
+        ));
+
+        // Lookalikes, insecure scheme, and non-443 ports must be rejected
+        assert!(!allowed_image_url("https://evilaudius.co/img.jpg"));
+        assert!(!allowed_image_url("https://audius.co.evil.com/img.jpg"));
+        assert!(!allowed_image_url(
+            "http://discoveryprovider.audius.co/img.jpg"
+        ));
+        assert!(!allowed_image_url(
+            "https://discoveryprovider.audius.co:8443/img.jpg"
+        ));
+    }
 }

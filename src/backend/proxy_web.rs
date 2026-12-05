@@ -5,7 +5,7 @@
 //! 55 ms for `bytes=0-262143`), which is how yt-dlp's 10 MB chunking avoids throttling too. So
 //! the proxy asks upstream for a small first chunk, answers the page with the full range it asked
 //! for, and fetches the remaining chunks one after another while the body is being read.
-use crate::backend::{error::MediaError, media::Media, proxy::bounds};
+use crate::backend::{error::MediaError, proxy::bounds};
 use axum::{
     body::{Body, Bytes},
     http::{Method, StatusCode},
@@ -94,7 +94,7 @@ fn passthrough(upstream: reqwest::Response, method: &Method) -> Result<Response,
 }
 
 pub(super) async fn serve_web(
-    media: &Media,
+    client: &reqwest::Client,
     url: String,
     range: Option<&str>,
     method: &Method,
@@ -106,7 +106,7 @@ pub(super) async fn serve_web(
     let plan = range
         .filter(|_| method != Method::HEAD)
         .and_then(parse_start_range);
-    let mut request = media.client.request(method.clone(), url.as_str());
+    let mut request = client.request(method.clone(), url.as_str());
     if let Some((start, end)) = plan {
         request = request.header("Range", chunk_header(start, end, FIRST_CHUNK));
     } else if let Some(r) = range {
@@ -126,7 +126,7 @@ pub(super) async fn serve_web(
     }
     let mime = upstream.headers().get("content-type").cloned();
     let state = Chunks {
-        client: media.client.clone(),
+        client: client.clone(),
         url,
         host,
         next: got_end + 1,

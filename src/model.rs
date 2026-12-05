@@ -115,6 +115,8 @@ pub struct Track {
     pub duration_ms: u64,
     pub cover: Option<Cover>,
     pub explicit: bool,
+    #[serde(default)]
+    pub license: Option<Text>,
 }
 
 impl Track {

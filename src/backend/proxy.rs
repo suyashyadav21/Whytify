@@ -32,6 +32,8 @@ mod web;
 #[derive(Clone)]
 pub(super) enum Input {
     Web(String),
+    /// Backend-verified HTTPS:443 public-IP URL (fetched without following redirects).
+    VerifiedWeb(String),
     /// A file in our own cache folder (trusted path).
     File(PathBuf),
     /// A user-added music file: re-validated every time it is served.
@@ -185,7 +187,8 @@ async fn serve(
         .ok_or(MediaError::SessionExpired)?;
     let range = headers.get("Range").and_then(|v| v.to_str().ok());
     match ticket.input {
-        Input::Web(url) => web::serve_web(media, url, range, method).await,
+        Input::Web(url) => web::serve_web(&media.client, url, range, method).await,
+        Input::VerifiedWeb(url) => web::serve_web(&media.strict_client, url, range, method).await,
         Input::File(path) => serve_file(&path, &ticket.mime, range, method).await,
         Input::Local(path) => {
             let path = validate_local(&path).await?;

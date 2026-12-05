@@ -10,6 +10,7 @@ use super::{
     lyrics_cache,
     media::Media,
     provider::{LocalProvider, ProviderId, ProviderRegistry, SoundCloudProvider, YouTubeProvider},
+    providers::audius::AudiusProvider,
     share, soundcloud, spotify_account, spotify_auth, translate, ytdlp,
 };
 use crate::model::*;
@@ -65,6 +66,7 @@ pub fn init() -> ApiResult<()> {
         Arc::new(YouTubeProvider::new(catalog.clone(), media.clone())),
         Arc::new(SoundCloudProvider::new(media.clone())),
         Arc::new(LocalProvider::new(media.clone())),
+        Arc::new(AudiusProvider),
     ]);
     let backend = Backend {
         rt,

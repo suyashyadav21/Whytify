@@ -18,6 +18,7 @@ pub mod media;
 pub mod palette;
 mod palette_net;
 pub mod provider;
+pub mod providers;
 mod proxy;
 pub mod share;
 pub mod soundcloud;

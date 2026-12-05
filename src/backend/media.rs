@@ -76,6 +76,7 @@ pub struct Media {
     /// `local-files.json` existed but could not be read at start: nothing may write it yet.
     registry_unreadable: std::sync::atomic::AtomicBool,
     pub(super) client: reqwest::Client,
+    pub(super) strict_client: reqwest::Client,
     pub(super) tickets: Mutex<HashMap<String, Ticket>>,
     files: Mutex<HashMap<String, PathBuf>>,
     root: PathBuf,
@@ -142,6 +143,14 @@ impl Media {
             }))
             .build()
             .map_err(|e| MediaError::Network(e.to_string()))?;
+        let strict_client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(20))
+            .pool_idle_timeout(Duration::from_secs(300))
+            .tcp_nodelay(true)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|e| MediaError::Network(e.to_string()))?;
         let loaded = local::load_registry(&root).await;
         let registry_unreadable = std::sync::atomic::AtomicBool::new(loaded.is_none());
         let files = loaded.unwrap_or_default();
@@ -150,6 +159,7 @@ impl Media {
             registry_lock: tokio::sync::Mutex::new(()),
             registry_unreadable,
             client,
+            strict_client,
             tickets: Mutex::new(HashMap::new()),
             files: Mutex::new(files),
             root,
@@ -264,7 +274,7 @@ impl Media {
         key: &str,
         quality: &str,
     ) -> Result<(Resolved, &'static str), MediaError> {
-        use super::provider::{route_id, ProviderId};
+        use super::provider::{route_id, MusicProvider, ProviderId, StreamSource};
         match route_id(key) {
             Some(ProviderId::Local) => {
                 let path = self.resolve_local_path(key).await?;
@@ -273,7 +283,7 @@ impl Media {
                     "local",
                 ));
             }
-            Some(ProviderId::YouTube | ProviderId::SoundCloud) => {}
+            Some(ProviderId::YouTube | ProviderId::SoundCloud | ProviderId::Audius) => {}
             _ => return Err(MediaError::InvalidTrackId),
         }
         // A downloaded track plays from disk, with or without a connection.
@@ -292,9 +302,27 @@ impl Media {
         if let Some(hit) = self.memo(&cache_key).await {
             return Ok((hit, "memo"));
         }
-        if route_id(key) == Some(ProviderId::SoundCloud) {
-            let (path, mime) = self.soundcloud_file(key).await?;
-            return Ok((self.grant(Input::File(path), mime, None), "soundcloud"));
+        match route_id(key) {
+            Some(ProviderId::SoundCloud) => {
+                let (path, mime) = self.soundcloud_file(key).await?;
+                return Ok((self.grant(Input::File(path), mime, None), "soundcloud"));
+            }
+            Some(ProviderId::Audius) => {
+                let p = super::providers::audius::AudiusProvider;
+                let s = p.resolve_stream(key, quality).await?;
+                let (input, expires) = match s.source {
+                    StreamSource::VerifiedWeb { url, expires } => {
+                        (Input::VerifiedWeb(url), expires)
+                    }
+                    StreamSource::Web { url, expires } => (Input::Web(url), expires),
+                    StreamSource::File { path } => (Input::File(path), None),
+                    StreamSource::Local { path } => (Input::Local(path), None),
+                };
+                let result = self.grant(input, s.mime, s.seconds);
+                self.remember(cache_key, expires, &result).await;
+                return Ok((result, s.via));
+            }
+            _ => {}
         }
         let (stream, via) = self.fetch_stream(key, quality).await?;
         let expires = stream.expires;

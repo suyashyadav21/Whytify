@@ -34,6 +34,7 @@ pub(super) fn track(e: &Entry) -> Track {
         duration_ms: e.seconds * 1000,
         cover: cover(&e.artwork),
         explicit: false,
+        license: None,
     }
 }
 

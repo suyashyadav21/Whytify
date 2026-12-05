@@ -107,9 +107,21 @@ pub struct ProviderCapabilities {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum StreamSource {
-    Web { url: String, expires: Option<u64> },
-    File { path: PathBuf },
-    Local { path: PathBuf },
+    Web {
+        url: String,
+        expires: Option<u64>,
+    },
+    /// Backend-verified HTTPS:443 public-IP URL; proxy fetches without following redirects.
+    VerifiedWeb {
+        url: String,
+        expires: Option<u64>,
+    },
+    File {
+        path: PathBuf,
+    },
+    Local {
+        path: PathBuf,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]

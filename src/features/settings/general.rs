@@ -204,6 +204,14 @@ pub fn General(settings: Arc<Settings>, on_change: EventHandler<SettingsChange>)
                 on_change: move |v| on_change.call(SettingsChange::CloseToTray(v)),
             }
         }
+        Card { class: "mt-5",
+            ToggleRow {
+                label: "Audius",
+                help: "Search and stream tracks from Audius (off by default; sends search terms to api.audius.co).",
+                checked: settings.provider_audius,
+                on_change: move |v| on_change.call(SettingsChange::ProviderAudius(v)),
+            }
+        }
         DiscordCard { settings: settings.clone(), on_change }
         SpotifyCard { settings: settings.clone(), on_change }
     }

@@ -246,6 +246,9 @@ pub struct Settings {
     /// User-provided Discord Application ID (empty = Discord presence disabled).
     #[serde(default, deserialize_with = "lenient")]
     pub discord_app_id: String,
+    /// Enable Audius music provider (opt-in, off by default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub provider_audius: bool,
     /// Closing the window keeps Whytify playing in the system tray.
     #[serde(deserialize_with = "lenient")]
     pub close_to_tray: bool,
@@ -286,6 +289,7 @@ impl Default for Settings {
             fx_fade: 0,
             discord_enabled: false,
             discord_app_id: String::new(),
+            provider_audius: false,
             close_to_tray: false,
             user_css: String::new(),
             custom: Customization::default(),
@@ -319,6 +323,7 @@ pub enum SettingsChange {
     FxFade(u8),
     DiscordEnabled(bool),
     DiscordAppId(String),
+    ProviderAudius(bool),
     CloseToTray(bool),
     UserCss(String),
     Custom(Customization),
@@ -354,6 +359,7 @@ impl Settings {
             SettingsChange::DiscordAppId(v) => {
                 next.discord_app_id = v.trim().chars().take(64).collect();
             }
+            SettingsChange::ProviderAudius(v) => next.provider_audius = v,
             SettingsChange::CloseToTray(v) => next.close_to_tray = v,
             SettingsChange::UserCss(v) => next.user_css = v,
             SettingsChange::Custom(v) => next.custom = v,
@@ -403,9 +409,10 @@ fn sanitize_presets(presets: Vec<EqPreset>) -> Vec<EqPreset> {
 
 impl Versioned for Settings {
     const FILE: &'static str = "settings.json";
-    const VERSION: u32 = 1;
+    const VERSION: u32 = 2;
 
     /// v0 files used `lang` (a code), `dark` (bool) and `cache_mb`.
+    /// v1 files predate `provider_audius` (and other pluggable provider flags).
     fn migrate(mut doc: Value, from: u32) -> Value {
         let Some(o) = doc.as_object_mut() else {
             return doc;
@@ -421,6 +428,9 @@ impl Versioned for Settings {
             if let Some(mb) = o.remove("cache_mb") {
                 o.entry("cache_limit_mb").or_insert(mb);
             }
+        }
+        if from <= 1 {
+            o.entry("provider_audius").or_insert(Value::Bool(false));
         }
         doc
     }
@@ -481,6 +491,23 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"version":1,"discord_enabled":true}"#).unwrap();
         assert!(s.discord_enabled);
         assert!(s.discord_app_id.is_empty());
+        assert!(!s.provider_audius);
+    }
+
+    #[test]
+    fn v1_settings_migrates_to_v2_with_providers_disabled() {
+        let d = dir();
+        std::fs::write(
+            d.join("settings.json"),
+            br#"{"version":1,"theme":"light","accent":"violet"}"#,
+        )
+        .unwrap();
+        let store = Store::<Settings>::open(&d);
+        let s = store.get();
+        assert_eq!(s.theme, ThemePref::Light);
+        assert_eq!(s.accent, "violet");
+        assert!(!s.provider_audius);
+        assert_eq!(store.report().migrated_from, Some(1));
     }
 
     #[test]
@@ -543,7 +570,7 @@ mod tests {
         store.flush().unwrap();
         let raw = std::fs::read_to_string(d.join("settings.json")).unwrap();
         assert!(
-            raw.contains("\"version\":1")
+            raw.contains("\"version\":2")
                 && !raw.contains("\"lang\"")
                 && !raw.contains("legacy_flag")
         );

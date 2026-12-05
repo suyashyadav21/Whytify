@@ -154,6 +154,7 @@ pub fn to_track(id: &str, path: &Path, meta: LocalMeta) -> Track {
             height: COVER_PX,
         }),
         explicit: false,
+        license: None,
     }
 }
 

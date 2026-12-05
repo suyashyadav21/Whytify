@@ -602,6 +602,7 @@
   "settings.privacy.net.youtube": "YouTube / YouTube Music: search, song streaming and Home suggestions (sent with your language and region).",
   "settings.privacy.row.apple": "Only while importing an Apple Music link: the album or playlist from the link you pasted.",
   "settings.privacy.row.audio": "While a song plays: only the audio data of that song is requested.",
+  "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "When you search or open an artist, album or list: the text you searched for or the item id. No account.",
   "settings.privacy.row.github": "Only if you agree to install the helper file: the official yt-dlp release and its checksum file.",
   "settings.privacy.row.images": "When a cover is shown, the window requests it. To tint the app with the cover's colors Whytify also downloads a small copy from the same hosts (user agent Whytify/version), and the Windows media overlay fetches the cover itself.",

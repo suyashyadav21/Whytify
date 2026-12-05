@@ -158,7 +158,11 @@ pub fn TrackRow(
             }
         }
     };
-    let (title, artist_track) = (like_track.title.clone(), like_track.clone());
+    let (title, artist_track, license) = (
+        like_track.title.clone(),
+        like_track.clone(),
+        like_track.license.clone(),
+    );
     let artist_names = like_track.artists_label();
     rsx! {
         ContextMenu { class: "block", label: menu_label.clone(), menu: items(),
@@ -253,6 +257,9 @@ pub fn TrackRow(
                         }
                         p { class: "truncate text-sm text-muted", title: "{artist_names}",
                             ArtistLinks { track: artist_track }
+                            if let Some(lic) = license.as_deref() {
+                                span { class: "ml-1.5 text-xs text-faint", "· {lic}" }
+                            }
                         }
                     }
                 }
