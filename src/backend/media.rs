@@ -41,6 +41,31 @@ const MAX_MEMOS: usize = 64;
 const MAX_PREFETCH: usize = 4;
 const MAX_TICKETS: usize = 48;
 
+/// Debug builds only: `WHYTIFY_FORCE_FAIL=<provider>` forces stream resolution for that
+/// provider (`youtube`, `soundcloud`, `audius`, `jamendo`, `archive`) to fail so fallback
+/// behaviour can be exercised manually. Compiled out of release builds.
+#[cfg(debug_assertions)]
+fn force_fail_provider(provider: super::provider::ProviderId) -> bool {
+    let Ok(val) = std::env::var("WHYTIFY_FORCE_FAIL") else {
+        return false;
+    };
+    force_fail_matches(provider, &val)
+}
+
+#[cfg(debug_assertions)]
+fn force_fail_matches(provider: super::provider::ProviderId, val: &str) -> bool {
+    use super::provider::ProviderId;
+    let target = val.trim().to_ascii_lowercase();
+    match provider {
+        ProviderId::YouTube => target == "youtube",
+        ProviderId::SoundCloud => target == "soundcloud",
+        ProviderId::Audius => target == "audius",
+        ProviderId::Jamendo => target == "jamendo",
+        ProviderId::InternetArchive => target == "archive" || target == "ia",
+        ProviderId::Local => false,
+    }
+}
+
 /// Debug builds only: `WHYTIFY_PERF_LOG=1` prints how each lookup was resolved and how long it took.
 fn perf_log(key: &str, started: Instant, outcome: Result<&str, &str>) {
     if cfg!(debug_assertions) && std::env::var_os("WHYTIFY_PERF_LOG").is_some() {
@@ -288,6 +313,12 @@ impl Media {
         if let Some((path, mime)) = self.downloaded_file(key).await {
             return Ok((self.grant(Input::File(path), mime, None), "download"));
         }
+        #[cfg(debug_assertions)]
+        if let Some(provider) = route_id(key) {
+            if force_fail_provider(provider) {
+                return Err(MediaError::Unavailable);
+            }
+        }
         let cache_key = format!("{quality}/{key}");
         if let Some(hit) = self.memo(&cache_key).await {
             return Ok((hit, "memo"));
@@ -462,4 +493,21 @@ mod chunk_tests {
 #[cfg(all(test, private_tests))]
 mod hardening_tests {
     include!("media_hardening_tests.rs");
+}
+
+#[cfg(all(test, debug_assertions))]
+mod force_fail_tests {
+    use super::{super::provider::ProviderId, force_fail_matches};
+
+    #[test]
+    fn force_fail_matches_known_providers_only() {
+        assert!(force_fail_matches(ProviderId::YouTube, "youtube"));
+        assert!(force_fail_matches(ProviderId::SoundCloud, " SoundCloud "));
+        assert!(force_fail_matches(ProviderId::Audius, "audius"));
+        assert!(force_fail_matches(ProviderId::Jamendo, "jamendo"));
+        assert!(force_fail_matches(ProviderId::InternetArchive, "archive"));
+        assert!(force_fail_matches(ProviderId::InternetArchive, "ia"));
+        assert!(!force_fail_matches(ProviderId::YouTube, "audius"));
+        assert!(!force_fail_matches(ProviderId::Local, "local"));
+    }
 }

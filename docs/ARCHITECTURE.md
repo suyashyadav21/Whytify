@@ -64,6 +64,9 @@ bridge (`assets/audio.js`) reports time and state back to Rust.
   `npm run css` in `tools/` and commit `assets/main.css`.
 - Persistence is JSON with a `version` field and per-step migrations; writes are atomic (temp file + rename).
 - Anything that adds a network request must be added to `docs/PRIVACY.md`.
+- Debug-only environment variables (compiled out of release builds):
+  - `WHYTIFY_PERF_LOG=1` logs stream resolution timing.
+  - `WHYTIFY_FORCE_FAIL=<youtube|soundcloud|audius|jamendo|archive>` forces stream resolution for that provider to fail so fallback behaviour can be tested manually.
 
 ## Dependencies worth knowing
 

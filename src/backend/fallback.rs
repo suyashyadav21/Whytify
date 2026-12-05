@@ -509,4 +509,28 @@ mod tests {
         assert!(!cache.is_failed("high/k299", t0 + FAILURE_CACHE_TTL + Duration::from_secs(2)));
         assert_eq!(cache.len(), 0);
     }
+
+    #[tokio::test]
+    async fn fallback_never_writes_cache_or_downloads_under_original_id() {
+        let root = std::env::temp_dir().join(format!("wt-fb-orig-{}", uuid::Uuid::new_v4()));
+        let media = Media::open(root.clone()).await.unwrap();
+        let cache = FallbackCache::new();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let registry = ProviderRegistry::new(vec![Arc::new(FakeProvider {
+            id: ProviderId::Audius,
+            results: vec![mk_track("audius-999", "Midnight City", "M83", 243_000)],
+            calls: calls.clone(),
+        })]);
+        let settings = Settings {
+            provider_audius: true,
+            ..Default::default()
+        };
+        let orig = mk_track("dQw4w9WgXcQ", "Midnight City", "M83", 243_000);
+        let _ = resolve_fallback(&media, &registry, &cache, &settings, &orig, "high").await;
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(orig.id, "dQw4w9WgXcQ");
+        assert!(!root.join("cache").join("dQw4w9WgXcQ.audio").exists());
+        assert!(!root.join("downloads").join("dQw4w9WgXcQ.audio").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

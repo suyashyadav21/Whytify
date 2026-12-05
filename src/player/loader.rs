@@ -9,7 +9,7 @@ use super::policy::{self, Failure};
 use super::queue::Repeat;
 use super::{controller::current_track, engine};
 use crate::backend::{api, Coded};
-use crate::i18n::t;
+use crate::i18n::{t, t_args};
 use crate::model::Track;
 use crate::store;
 use crate::ui::{toast, toast_error};
@@ -58,13 +58,8 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
         Ok(stream) => {
             with_core(|c| c.loaded = true);
             if let Some(via) = stream.via.as_deref() {
-                let show = with_core(|c| {
-                    let first = c.fallback_toasted_gen != generation;
-                    c.fallback_toasted_gen = generation;
-                    first
-                });
-                if show {
-                    toast(format!("Playing via {via}"));
+                if with_core(|c| take_fallback_toast(c, generation)) {
+                    toast(t_args("player.playing_via", &[("source", via)]));
                 }
             }
             engine::load(generation, &stream.url, start, autoplay);
@@ -75,6 +70,12 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
         }
         Err(e) => on_failure(generation, &track, start, e.user_message()),
     }
+}
+
+fn take_fallback_toast(core: &mut super::controller::Core, generation: u64) -> bool {
+    let first = core.fallback_toasted_gen != generation;
+    core.fallback_toasted_gen = generation;
+    first
 }
 
 pub(super) fn on_failure(generation: u64, track: &Track, start: f64, detail: String) {
@@ -196,5 +197,14 @@ mod tests {
         with_core(|c| c.loaded = true);
         mark_source_dead();
         assert!(!with_core(|c| c.loaded));
+    }
+
+    #[test]
+    fn fallback_toast_fires_once_per_generation() {
+        let mut core = super::super::controller::Core::default();
+        assert!(take_fallback_toast(&mut core, 1));
+        assert!(!take_fallback_toast(&mut core, 1));
+        assert!(take_fallback_toast(&mut core, 2));
+        assert!(!take_fallback_toast(&mut core, 2));
     }
 }
