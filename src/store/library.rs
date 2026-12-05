@@ -394,3 +394,50 @@ mod skip_tests {
 mod offset_tests {
     include!("library_offset_tests.rs");
 }
+
+#[cfg(test)]
+mod ia_persistence_tests {
+    use super::*;
+    use crate::store::{backup, versioned::Store, Settings};
+
+    #[test]
+    fn track_ia_source_survives_library_playlist_and_backup_round_trips() {
+        let track = Track {
+            id: "ia-h-0123456789abcdef01234567".into(),
+            title: "Long Live Track".into(),
+            ia_source: Some((
+                "gd1977-05-08.shure".into(),
+                "very_long_live_recording_filename_1234567890.mp3".into(),
+            )),
+            ..Default::default()
+        };
+        let dir = std::env::temp_dir().join(format!("wt-lib-ia-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let store = Store::<Library>::open(&dir);
+        let pid = new_id();
+        store
+            .update(|l| {
+                l.toggle_like(&track)
+                    .create_playlist(&pid, "Live Shows", 100)
+                    .add_to_playlist(&pid, std::slice::from_ref(&track), 100)
+            })
+            .unwrap();
+        store.flush().unwrap();
+
+        // Reload library.json from disk and verify liked + playlist track keep ia_source.
+        let reloaded = Store::<Library>::open(&dir);
+        let lib = reloaded.get();
+        assert_eq!(lib.liked[0].ia_source, track.ia_source);
+        assert_eq!(lib.playlists[0].tracks[0].ia_source, track.ia_source);
+
+        // Verify backup/restore round-trip preserves ia_source.
+        let bytes =
+            serde_json::to_vec(&backup::to_backup(&Settings::default(), &lib, 200)).unwrap();
+        let (_s, restored) = backup::from_backup(&bytes).unwrap();
+        assert_eq!(restored.liked[0].ia_source, track.ia_source);
+        assert_eq!(restored.playlists[0].tracks[0].ia_source, track.ia_source);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

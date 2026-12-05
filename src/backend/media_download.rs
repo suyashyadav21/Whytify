@@ -97,7 +97,8 @@ impl Media {
 
     /// The downloaded file and its mime type, when `key` is downloaded.
     pub(super) async fn downloaded_file(&self, key: &str) -> Option<(PathBuf, String)> {
-        if !video_key(key) {
+        use crate::backend::provider::{route_id, ProviderId};
+        if !route_id(key).is_some_and(|p| p != ProviderId::Local) {
             return None;
         }
         let dir = self.downloads_dir();
@@ -463,6 +464,40 @@ mod tests {
             media.remove_download("../x").await,
             Err(MediaError::InvalidTrackId)
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn ia_source_survives_download_metadata_round_trip() {
+        let root = std::env::temp_dir().join(format!("wt-dl-ia-{}", uuid::Uuid::new_v4()));
+        let media = Media::open(root.clone()).await.unwrap();
+        let dir = root.join("downloads");
+        std::fs::create_dir_all(&dir).unwrap();
+        let track = crate::model::Track {
+            id: "ia-h-0123456789abcdef01234567".into(),
+            title: "Long Live Track".into(),
+            ia_source: Some((
+                "gd1977-05-08.shure".into(),
+                "very_long_live_recording_filename_1234567890.mp3".into(),
+            )),
+            ..Default::default()
+        };
+        let part = dir.join("ia-h-0123456789abcdef01234567.part");
+        std::fs::write(&part, b"mp3bytes").unwrap();
+        media
+            .keep_download(
+                &track.id,
+                &part,
+                "audio/mpeg",
+                8,
+                serde_json::to_value(&track).unwrap(),
+            )
+            .await
+            .unwrap();
+        let (_, mime) = media.downloaded_file(&track.id).await.unwrap();
+        assert_eq!(mime, "audio/mpeg");
+        let loaded = media.downloaded_track(&track.id).await.unwrap();
+        assert_eq!(loaded.ia_source, track.ia_source);
         let _ = std::fs::remove_dir_all(&root);
     }
 }
