@@ -93,7 +93,11 @@ impl Media {
     /// The stream for `key`: direct lookup, with yt-dlp started after [`YTDLP_AFTER`] (or at once
     /// when the direct lookup failed). Returns the stream and the resolver that produced it.
     /// When both fail, the fallback's error is reported (it says whether yt-dlp is missing).
-    pub(super) async fn fetch_stream(&self, key: &str, quality: &str) -> Result<Found, MediaError> {
+    pub(in crate::backend) async fn fetch_stream(
+        &self,
+        key: &str,
+        quality: &str,
+    ) -> Result<Found, MediaError> {
         let fast = self.fast_stream(key, quality);
         tokio::pin!(fast);
         let wait = tokio::time::sleep(YTDLP_AFTER);

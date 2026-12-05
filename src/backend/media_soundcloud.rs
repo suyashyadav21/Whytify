@@ -49,7 +49,10 @@ pub(super) fn over_limit(
 
 impl Media {
     /// The cached file of SoundCloud track `key`, fetched with yt-dlp first when missing.
-    pub(super) async fn soundcloud_file(&self, key: &str) -> Result<(PathBuf, String), MediaError> {
+    pub(in crate::backend) async fn soundcloud_file(
+        &self,
+        key: &str,
+    ) -> Result<(PathBuf, String), MediaError> {
         let id = soundcloud_id(key).ok_or(MediaError::InvalidTrackId)?;
         // Playback and a download of the same song share one fetch.
         let flight = self.flight(&format!("sc/{key}"));

@@ -9,6 +9,7 @@ use super::{
     lyrics::{self, LyricsQuery},
     lyrics_cache,
     media::Media,
+    provider::{LocalProvider, ProviderId, ProviderRegistry, SoundCloudProvider, YouTubeProvider},
     share, soundcloud, spotify_account, spotify_auth, translate, ytdlp,
 };
 use crate::model::*;
@@ -26,8 +27,9 @@ const CATALOG_TIMEOUT: Duration = Duration::from_secs(25);
 
 struct Backend {
     rt: tokio::runtime::Runtime,
-    catalog: Catalog,
+    catalog: Arc<Catalog>,
     media: Arc<Media>,
+    providers: ProviderRegistry,
     root: PathBuf,
 }
 
@@ -58,15 +60,23 @@ pub fn init() -> ApiResult<()> {
         .build()
         .map_err(internal)?;
     let media = rt.block_on(Media::open(root.clone()))?;
+    let catalog = Arc::new(Catalog::new());
+    let providers = ProviderRegistry::new(vec![
+        Arc::new(YouTubeProvider::new(catalog.clone(), media.clone())),
+        Arc::new(SoundCloudProvider::new(media.clone())),
+        Arc::new(LocalProvider::new(media.clone())),
+    ]);
     let backend = Backend {
         rt,
-        catalog: Catalog::new(),
+        catalog,
         media,
+        providers,
         root,
     };
     if BACKEND.set(backend).is_ok() {
         if let Ok(b) = backend_ref() {
-            b.rt.spawn(b.catalog.warm());
+            let cat = b.catalog.clone();
+            b.rt.spawn(async move { cat.warm().await });
             b.rt.spawn(b.media.clone().warm());
         }
     }
@@ -138,12 +148,17 @@ pub async fn search(kind: SearchKind, term: &str) -> ApiResult<SearchResults> {
         });
     }
     if kind == SearchKind::SoundCloud {
-        let v = run(soundcloud::search(term.to_owned())).await??;
+        let b = backend_ref()?;
+        let term = term.to_owned();
+        let tracks = run(async move {
+            let Some(p) = b.providers.get(ProviderId::SoundCloud) else {
+                return Ok(Vec::new());
+            };
+            p.search(&term).await
+        })
+        .await??;
         return Ok(SearchResults {
-            tracks: convert::entries(&v, "items")
-                .iter()
-                .map(convert::track)
-                .collect(),
+            tracks,
             ..SearchResults::default()
         });
     }
@@ -212,11 +227,15 @@ pub async fn collection(kind: CollectionKind, id: &str) -> ApiResult<CollectionD
 
 /// Similar tracks ("autoplay similar") for a track id.
 pub async fn radio(track_id: &str) -> ApiResult<Vec<Track>> {
-    let v = query("radio", String::new(), track_id.to_owned()).await?;
-    Ok(convert::entries(&v, "items")
-        .iter()
-        .map(convert::track)
-        .collect())
+    let b = backend_ref()?;
+    let id = track_id.to_owned();
+    run(async move {
+        let Some(p) = b.providers.get(ProviderId::YouTube) else {
+            return Ok(Vec::new());
+        };
+        p.radio(&id).await
+    })
+    .await?
 }
 
 /// Discovery rows for language `hl` (`tr`, `pt-BR`…) and country `gl` (`TR`; `None` lets the

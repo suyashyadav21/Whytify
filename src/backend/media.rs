@@ -242,30 +242,39 @@ impl Media {
         out.map(|(r, _)| r)
     }
 
+    /// Validate and return the local file path for `key`.
+    pub(super) async fn resolve_local_path(&self, key: &str) -> Result<PathBuf, MediaError> {
+        if self
+            .registry_unreadable
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            let _one_writer = self.registry_lock.lock().await;
+            self.reload_if_unreadable().await;
+        }
+        let path = locked(&self.files)
+            .get(key)
+            .cloned()
+            .ok_or(MediaError::InvalidTrackId)?;
+        local::validate(&path).await
+    }
+
     /// Like [`Media::resolve`], also naming the path that produced the result.
     pub(super) async fn resolve_traced(
         &self,
         key: &str,
         quality: &str,
     ) -> Result<(Resolved, &'static str), MediaError> {
-        if key.starts_with("local-")
-            && self
-                .registry_unreadable
-                .load(std::sync::atomic::Ordering::SeqCst)
-        {
-            let _one_writer = self.registry_lock.lock().await;
-            self.reload_if_unreadable().await;
-        }
-        let local = locked(&self.files).get(key).cloned();
-        if let Some(path) = local {
-            let path = local::validate(&path).await?;
-            return Ok((
-                self.grant(Input::Local(path), "audio/mpeg".into(), None),
-                "local",
-            ));
-        }
-        if !video_key(key) {
-            return Err(MediaError::InvalidTrackId);
+        use super::provider::{route_id, ProviderId};
+        match route_id(key) {
+            Some(ProviderId::Local) => {
+                let path = self.resolve_local_path(key).await?;
+                return Ok((
+                    self.grant(Input::Local(path), "audio/mpeg".into(), None),
+                    "local",
+                ));
+            }
+            Some(ProviderId::YouTube | ProviderId::SoundCloud) => {}
+            _ => return Err(MediaError::InvalidTrackId),
         }
         // A downloaded track plays from disk, with or without a connection.
         if let Some((path, mime)) = self.downloaded_file(key).await {
@@ -283,7 +292,7 @@ impl Media {
         if let Some(hit) = self.memo(&cache_key).await {
             return Ok((hit, "memo"));
         }
-        if soundcloud_id(key).is_some() {
+        if route_id(key) == Some(ProviderId::SoundCloud) {
             let (path, mime) = self.soundcloud_file(key).await?;
             return Ok((self.grant(Input::File(path), mime, None), "soundcloud"));
         }
