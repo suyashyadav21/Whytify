@@ -601,6 +601,7 @@
   "settings.privacy.net.spotify": "open.spotify.com：仅在你导入 Spotify 歌单时。",
   "settings.privacy.net.youtube": "YouTube / YouTube Music：搜索、歌曲串流和首页推荐（会发送你的语言和地区）。",
   "settings.privacy.row.apple": "仅在导入 Apple Music 链接时：你粘贴的链接中的专辑或歌单。",
+  "settings.privacy.row.archive": "Only when Internet Archive is enabled in Settings > General or when playing an Internet Archive track: sends search terms or item identifiers to archive.org.",
   "settings.privacy.row.audio": "播放歌曲时：只请求这首歌曲的音频数据。",
   "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "搜索或打开艺人、专辑或列表时：你搜索的文字或项目 ID。无需账号。",

@@ -601,6 +601,7 @@
   "settings.privacy.net.spotify": "open.spotify.com: alleen terwijl je een Spotify-playlist meeneemt.",
   "settings.privacy.net.youtube": "YouTube / YouTube Music: zoeken, nummers streamen en suggesties op Home (met je taal en regio).",
   "settings.privacy.row.apple": "Alleen bij het importeren van een Apple Music-link: het album of de playlist uit de geplakte link.",
+  "settings.privacy.row.archive": "Only when Internet Archive is enabled in Settings > General or when playing an Internet Archive track: sends search terms or item identifiers to archive.org.",
   "settings.privacy.row.audio": "Terwijl een nummer speelt: alleen de audiogegevens van dat nummer worden opgevraagd.",
   "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "Als je zoekt of een artiest, album of lijst opent: de tekst waarop je zocht of de id van het item. Geen account.",

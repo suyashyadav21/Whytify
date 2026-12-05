@@ -155,6 +155,7 @@ pub fn to_track(id: &str, path: &Path, meta: LocalMeta) -> Track {
         }),
         explicit: false,
         license: None,
+        ia_source: None,
     }
 }
 

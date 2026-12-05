@@ -601,6 +601,7 @@
   "settings.privacy.net.spotify": "open.spotify.com：Spotify のプレイリストを取り込むときのみ。",
   "settings.privacy.net.youtube": "YouTube / YouTube Music：検索、曲のストリーミング、ホームのおすすめ（言語と地域を送信）。",
   "settings.privacy.row.apple": "Apple Music のリンクをインポートするときのみ：貼り付けたリンクのアルバムまたはプレイリスト。",
+  "settings.privacy.row.archive": "Only when Internet Archive is enabled in Settings > General or when playing an Internet Archive track: sends search terms or item identifiers to archive.org.",
   "settings.privacy.row.audio": "曲の再生中：その曲の音声データだけがリクエストされます。",
   "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "検索したり、アーティスト、アルバム、リストを開いたりしたとき：検索したテキストまたは項目の ID。アカウントは不要です。",

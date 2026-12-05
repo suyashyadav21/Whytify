@@ -117,6 +117,9 @@ pub struct Track {
     pub explicit: bool,
     #[serde(default)]
     pub license: Option<Text>,
+    /// `(identifier, filename)` for Internet Archive tracks whose reversible ID exceeded 128 chars.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ia_source: Option<(Text, Text)>,
 }
 
 impl Track {

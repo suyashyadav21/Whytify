@@ -601,6 +601,7 @@
   "settings.privacy.net.spotify": "open.spotify.com: hanya saat kamu membawa playlist Spotify.",
   "settings.privacy.net.youtube": "YouTube / YouTube Music: pencarian, streaming lagu, dan saran di Beranda (dengan bahasa dan wilayahmu).",
   "settings.privacy.row.apple": "Hanya saat mengimpor tautan Apple Music: album atau playlist dari tautan yang Anda tempel.",
+  "settings.privacy.row.archive": "Only when Internet Archive is enabled in Settings > General or when playing an Internet Archive track: sends search terms or item identifiers to archive.org.",
   "settings.privacy.row.audio": "Saat lagu diputar: hanya data audio lagu itu yang diminta.",
   "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "Saat kamu mencari atau membuka artis, album, atau daftar: teks yang kamu cari atau ID item. Tanpa akun.",

@@ -138,6 +138,7 @@ pub(crate) fn parse_track(v: &Value) -> Option<Track> {
         cover,
         explicit: false,
         license: format_license(v).map(Into::into),
+        ia_source: None,
     })
 }
 

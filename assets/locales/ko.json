@@ -601,6 +601,7 @@
   "settings.privacy.net.spotify": "open.spotify.com: Spotify 플레이리스트를 가져오는 동안에만.",
   "settings.privacy.net.youtube": "YouTube / YouTube Music: 검색, 곡 스트리밍, 홈 추천(언어와 지역 전송).",
   "settings.privacy.row.apple": "Apple Music 링크를 가져올 때만: 붙여넣은 링크의 앨범 또는 플레이리스트.",
+  "settings.privacy.row.archive": "Only when Internet Archive is enabled in Settings > General or when playing an Internet Archive track: sends search terms or item identifiers to archive.org.",
   "settings.privacy.row.audio": "곡이 재생되는 동안: 해당 곡의 오디오 데이터만 요청해요.",
   "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "검색하거나 아티스트, 앨범, 목록을 열 때: 검색한 텍스트 또는 항목 ID. 계정은 필요 없어요.",

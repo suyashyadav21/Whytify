@@ -623,6 +623,7 @@
   "settings.privacy.net.spotify": "open.spotify.com: tylko podczas przenoszenia playlisty ze Spotify.",
   "settings.privacy.net.youtube": "YouTube / YouTube Music: wyszukiwanie, strumieniowanie utworów i propozycje na stronie głównej (z Twoim językiem i regionem).",
   "settings.privacy.row.apple": "Tylko podczas importu linku Apple Music: album lub playlista z wklejonego linku.",
+  "settings.privacy.row.archive": "Only when Internet Archive is enabled in Settings > General or when playing an Internet Archive track: sends search terms or item identifiers to archive.org.",
   "settings.privacy.row.audio": "Podczas odtwarzania utworu: pobierane są tylko dane audio tego utworu.",
   "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "Gdy wyszukujesz lub otwierasz wykonawcę, album albo listę: wyszukiwany tekst lub identyfikator elementu. Bez konta.",

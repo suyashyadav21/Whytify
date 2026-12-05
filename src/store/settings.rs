@@ -255,6 +255,12 @@ pub struct Settings {
     /// User-supplied Jamendo API client_id (empty = not configured).
     #[serde(default, deserialize_with = "lenient")]
     pub jamendo_client_id: String,
+    /// Enable Internet Archive audio provider (opt-in, off by default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub provider_archive: bool,
+    /// Only show Internet Archive items with an explicit license or open collection.
+    #[serde(default = "yes", deserialize_with = "lenient_true")]
+    pub archive_require_license: bool,
     /// Closing the window keeps Whytify playing in the system tray.
     #[serde(deserialize_with = "lenient")]
     pub close_to_tray: bool,
@@ -298,6 +304,8 @@ impl Default for Settings {
             provider_audius: false,
             provider_jamendo: false,
             jamendo_client_id: String::new(),
+            provider_archive: false,
+            archive_require_license: yes(),
             close_to_tray: false,
             user_css: String::new(),
             custom: Customization::default(),
@@ -334,6 +342,8 @@ pub enum SettingsChange {
     ProviderAudius(bool),
     ProviderJamendo(bool),
     JamendoClientId(String),
+    ProviderArchive(bool),
+    ArchiveRequireLicense(bool),
     CloseToTray(bool),
     UserCss(String),
     Custom(Customization),
@@ -374,6 +384,8 @@ impl Settings {
             SettingsChange::JamendoClientId(v) => {
                 next.jamendo_client_id = v.trim().chars().take(64).collect();
             }
+            SettingsChange::ProviderArchive(v) => next.provider_archive = v,
+            SettingsChange::ArchiveRequireLicense(v) => next.archive_require_license = v,
             SettingsChange::CloseToTray(v) => next.close_to_tray = v,
             SettingsChange::UserCss(v) => next.user_css = v,
             SettingsChange::Custom(v) => next.custom = v,
@@ -423,10 +435,10 @@ fn sanitize_presets(presets: Vec<EqPreset>) -> Vec<EqPreset> {
 
 impl Versioned for Settings {
     const FILE: &'static str = "settings.json";
-    const VERSION: u32 = 3;
+    const VERSION: u32 = 4;
 
     /// v0 files used `lang` (a code), `dark` (bool) and `cache_mb`.
-    /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo` and `jamendo_client_id`.
+    /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo`; v3 files predate `provider_archive`.
     fn migrate(mut doc: Value, from: u32) -> Value {
         let Some(o) = doc.as_object_mut() else {
             return doc;
@@ -450,6 +462,11 @@ impl Versioned for Settings {
             o.entry("provider_jamendo").or_insert(Value::Bool(false));
             o.entry("jamendo_client_id")
                 .or_insert(Value::String(String::new()));
+        }
+        if from <= 3 {
+            o.entry("provider_archive").or_insert(Value::Bool(false));
+            o.entry("archive_require_license")
+                .or_insert(Value::Bool(true));
         }
         doc
     }
@@ -543,7 +560,24 @@ mod tests {
         assert!(s.provider_audius);
         assert!(!s.provider_jamendo);
         assert!(s.jamendo_client_id.is_empty());
+        assert!(!s.provider_archive && s.archive_require_license);
         assert_eq!(store.report().migrated_from, Some(2));
+    }
+
+    #[test]
+    fn v3_settings_migrates_to_v4_with_archive_disabled_and_license_required() {
+        let d = dir();
+        std::fs::write(
+            d.join("settings.json"),
+            br#"{"version":3,"provider_jamendo":true}"#,
+        )
+        .unwrap();
+        let store = Store::<Settings>::open(&d);
+        let s = store.get();
+        assert!(s.provider_jamendo);
+        assert!(!s.provider_archive);
+        assert!(s.archive_require_license);
+        assert_eq!(store.report().migrated_from, Some(3));
     }
 
     #[test]
@@ -606,7 +640,7 @@ mod tests {
         store.flush().unwrap();
         let raw = std::fs::read_to_string(d.join("settings.json")).unwrap();
         assert!(
-            raw.contains("\"version\":3")
+            raw.contains("\"version\":4")
                 && !raw.contains("\"lang\"")
                 && !raw.contains("legacy_flag")
         );

@@ -211,6 +211,18 @@ pub fn General(settings: Arc<Settings>, on_change: EventHandler<SettingsChange>)
                 checked: settings.provider_audius,
                 on_change: move |v| on_change.call(SettingsChange::ProviderAudius(v)),
             }
+            ToggleRow {
+                label: "Internet Archive",
+                help: "Search and stream audio from archive.org (off by default; sends search terms to archive.org).",
+                checked: settings.provider_archive,
+                on_change: move |v| on_change.call(SettingsChange::ProviderArchive(v)),
+            }
+            ToggleRow {
+                label: "Only show items with a license",
+                help: "Filter Internet Archive results to items with a license URL or open collection.",
+                checked: settings.archive_require_license,
+                on_change: move |v| on_change.call(SettingsChange::ArchiveRequireLicense(v)),
+            }
         }
         DiscordCard { settings: settings.clone(), on_change }
         JamendoCard { settings: settings.clone(), on_change }

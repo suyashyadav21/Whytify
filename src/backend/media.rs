@@ -279,7 +279,8 @@ impl Media {
                 ProviderId::YouTube
                 | ProviderId::SoundCloud
                 | ProviderId::Audius
-                | ProviderId::Jamendo,
+                | ProviderId::Jamendo
+                | ProviderId::InternetArchive,
             ) => {}
             _ => return Err(MediaError::InvalidTrackId),
         }
@@ -333,6 +334,24 @@ impl Media {
                         addrs,
                         expires,
                     } => (Input::VerifiedWeb { url, host, addrs }, expires),
+                    StreamSource::File { path } => (Input::File(path), None),
+                    StreamSource::Local { path } => (Input::Local(path), None),
+                };
+                let result = self.grant(input, s.mime, s.seconds);
+                self.remember(cache_key, expires, &result).await;
+                return Ok((result, s.via));
+            }
+            Some(ProviderId::InternetArchive) => {
+                let p = super::providers::archive::ArchiveProvider::default();
+                let s = p.resolve_stream(key, quality).await?;
+                let (input, expires) = match s.source {
+                    StreamSource::VerifiedWeb {
+                        url,
+                        host,
+                        addrs,
+                        expires,
+                    } => (Input::VerifiedWeb { url, host, addrs }, expires),
+                    StreamSource::Web { url, expires } => (Input::Web(url), expires),
                     StreamSource::File { path } => (Input::File(path), None),
                     StreamSource::Local { path } => (Input::Local(path), None),
                 };

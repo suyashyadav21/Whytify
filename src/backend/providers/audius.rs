@@ -217,6 +217,7 @@ pub(crate) fn parse_track(v: &Value) -> Option<Track> {
         cover: parse_artwork(v),
         explicit: false,
         license: parse_license(v).map(Into::into),
+        ia_source: None,
     })
 }
 

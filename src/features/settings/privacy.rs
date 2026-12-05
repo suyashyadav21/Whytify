@@ -10,7 +10,7 @@ use crate::i18n::{t, t_args};
 use crate::ui::{Banner, BannerKind, Button, ButtonVariant, Dialog, DialogSize, Icon, TextInput};
 
 /// (destination shown as-is, i18n key of "when and what is sent"). Keep in sync with PRIVACY.md.
-pub const NETWORK: [(&str, &str); 17] = [
+pub const NETWORK: [(&str, &str); 18] = [
     ("music.youtube.com", "settings.privacy.row.catalog"),
     (
         "www.youtube.com (visitor id)",
@@ -54,6 +54,10 @@ pub const NETWORK: [(&str, &str); 17] = [
     (
         "api.jamendo.com · *.jamendo.com",
         "settings.privacy.row.jamendo",
+    ),
+    (
+        "archive.org · *.archive.org",
+        "settings.privacy.row.archive",
     ),
 ];
 

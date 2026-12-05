@@ -601,6 +601,7 @@
   "settings.privacy.net.spotify": "open.spotify.com : uniquement pendant l'importation d'une playlist Spotify.",
   "settings.privacy.net.youtube": "YouTube / YouTube Music : recherche, lecture des titres et suggestions de l’accueil (avec ta langue et ta région).",
   "settings.privacy.row.apple": "Uniquement lors de l'import d'un lien Apple Music : l'album ou la playlist du lien collé.",
+  "settings.privacy.row.archive": "Only when Internet Archive is enabled in Settings > General or when playing an Internet Archive track: sends search terms or item identifiers to archive.org.",
   "settings.privacy.row.audio": "Pendant la lecture d'un titre : seules les données audio de ce titre sont demandées.",
   "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "Quand tu recherches ou ouvres un artiste, un album ou une liste : le texte recherché ou l'identifiant de l'élément. Aucun compte.",

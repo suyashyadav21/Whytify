@@ -10,7 +10,7 @@ use super::{
     lyrics_cache,
     media::Media,
     provider::{LocalProvider, ProviderId, ProviderRegistry, SoundCloudProvider, YouTubeProvider},
-    providers::{audius::AudiusProvider, jamendo::JamendoProvider},
+    providers::{archive::ArchiveProvider, audius::AudiusProvider, jamendo::JamendoProvider},
     share, soundcloud, spotify_account, spotify_auth, translate, ytdlp,
 };
 use crate::model::*;
@@ -68,6 +68,7 @@ pub fn init() -> ApiResult<()> {
         Arc::new(LocalProvider::new(media.clone())),
         Arc::new(AudiusProvider),
         Arc::new(JamendoProvider::default()),
+        Arc::new(ArchiveProvider::default()),
     ]);
     let backend = Backend {
         rt,
@@ -166,38 +167,30 @@ pub async fn search(kind: SearchKind, term: &str) -> ApiResult<SearchResults> {
         });
     }
     let settings = crate::store::settings().get();
-    let want_audius = kind.wants(SearchKind::Track) && settings.provider_audius;
-    let want_jamendo = kind.wants(SearchKind::Track)
-        && settings.provider_jamendo
-        && !settings.jamendo_client_id.trim().is_empty();
-    let provider_search = |on: bool, pid: ProviderId, label: &'static str| {
-        let term = term.to_owned();
-        async move {
-            if !on {
-                return None;
-            }
-            let b = backend_ref().ok()?;
-            let res = run(async move {
-                let p = b.providers.get(pid)?;
-                tokio::time::timeout(Duration::from_secs(4), p.search(&term))
-                    .await
-                    .ok()?
-                    .ok()
-            })
-            .await
-            .ok()??;
-            (!res.is_empty()).then_some((Text::from(label), res))
-        }
+    let enabled = if kind.wants(SearchKind::Track) {
+        enabled_search_providers(&settings)
+    } else {
+        Vec::new()
     };
-    let (t, ar, al, pl, audius, jamendo) = futures_util::join!(
+    let providers_fut = async {
+        if enabled.is_empty() {
+            return Vec::new();
+        }
+        let Ok(b) = backend_ref() else {
+            return Vec::new();
+        };
+        let term = term.to_owned();
+        run(async move { search_providers(&b.providers, &enabled, &term).await })
+            .await
+            .unwrap_or_default()
+    };
+    let (t, ar, al, pl, provider_sections) = futures_util::join!(
         section(kind.wants(SearchKind::Track), "tracks", term),
         section(kind.wants(SearchKind::Artist), "artists", term),
         section(kind.wants(SearchKind::Album), "albums", term),
         section(kind.wants(SearchKind::Playlist), "lists", term),
-        provider_search(want_audius, ProviderId::Audius, "Audius"),
-        provider_search(want_jamendo, ProviderId::Jamendo, "Jamendo"),
+        providers_fut,
     );
-    let provider_sections: Vec<(Text, Vec<Track>)> = audius.into_iter().chain(jamendo).collect();
     if kind != SearchKind::All {
         for r in [&t, &ar, &al, &pl] {
             if let Err(e) = r {
@@ -215,6 +208,42 @@ pub async fn search(kind: SearchKind, term: &str) -> ApiResult<SearchResults> {
         playlists: list(pl).into_iter().map(convert::playlist_item).collect(),
         provider_sections,
     })
+}
+
+pub(crate) fn enabled_search_providers(
+    settings: &crate::store::Settings,
+) -> Vec<(ProviderId, &'static str)> {
+    let mut out = Vec::new();
+    if settings.provider_audius {
+        out.push((ProviderId::Audius, "Audius"));
+    }
+    if settings.provider_jamendo && !settings.jamendo_client_id.trim().is_empty() {
+        out.push((ProviderId::Jamendo, "Jamendo"));
+    }
+    if settings.provider_archive {
+        out.push((ProviderId::InternetArchive, "Internet Archive"));
+    }
+    out
+}
+
+pub(crate) async fn search_providers(
+    registry: &ProviderRegistry,
+    enabled: &[(ProviderId, &'static str)],
+    term: &str,
+) -> Vec<(Text, Vec<Track>)> {
+    let futs = enabled.iter().map(|&(pid, label)| async move {
+        let p = registry.get(pid)?;
+        let res = tokio::time::timeout(Duration::from_secs(4), p.search(term))
+            .await
+            .ok()?
+            .ok()?;
+        (!res.is_empty()).then_some((Text::from(label), res))
+    });
+    futures_util::future::join_all(futs)
+        .await
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 pub async fn artist(id: &str) -> ApiResult<ArtistDetails> {
@@ -730,5 +759,81 @@ mod browse_id_tests {
     fn bare_youtube_list_ids_get_the_browse_prefix_once() {
         assert_eq!(browse_list_id("PLabc"), "VLPLabc");
         assert_eq!(browse_list_id("VLPLabc"), "VLPLabc");
+    }
+
+    #[tokio::test]
+    async fn disabled_providers_and_empty_jamendo_client_id_are_never_queried() {
+        use super::super::error::MediaError;
+        use super::super::provider::{
+            BoxFuture, MusicProvider, ProviderCapabilities, ProviderId, ProviderRegistry,
+            ProviderStream,
+        };
+        use crate::backend::error::ApiResult;
+        use crate::model::Track;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        struct CountingProvider {
+            id: ProviderId,
+            calls: Arc<AtomicUsize>,
+        }
+        impl MusicProvider for CountingProvider {
+            fn id(&self) -> ProviderId {
+                self.id
+            }
+            fn name(&self) -> &'static str {
+                self.id.display_name()
+            }
+            fn capabilities(&self) -> ProviderCapabilities {
+                ProviderCapabilities {
+                    search: true,
+                    ..Default::default()
+                }
+            }
+            fn search<'a>(&'a self, _term: &'a str) -> BoxFuture<'a, ApiResult<Vec<Track>>> {
+                Box::pin(async move {
+                    self.calls.fetch_add(1, Ordering::SeqCst);
+                    Ok(Vec::new())
+                })
+            }
+            fn resolve_stream<'a>(
+                &'a self,
+                _id: &'a str,
+                _quality: &'a str,
+            ) -> BoxFuture<'a, Result<ProviderStream, MediaError>> {
+                Box::pin(async { Err(MediaError::Unavailable) })
+            }
+        }
+
+        let audius_calls = Arc::new(AtomicUsize::new(0));
+        let jamendo_calls = Arc::new(AtomicUsize::new(0));
+        let archive_calls = Arc::new(AtomicUsize::new(0));
+        let registry = ProviderRegistry::new(vec![
+            Arc::new(CountingProvider {
+                id: ProviderId::Audius,
+                calls: audius_calls.clone(),
+            }),
+            Arc::new(CountingProvider {
+                id: ProviderId::Jamendo,
+                calls: jamendo_calls.clone(),
+            }),
+            Arc::new(CountingProvider {
+                id: ProviderId::InternetArchive,
+                calls: archive_calls.clone(),
+            }),
+        ]);
+
+        // All disabled, plus Jamendo enabled with empty client_id -> 0 calls.
+        let settings = crate::store::Settings {
+            provider_jamendo: true,
+            jamendo_client_id: "   ".into(),
+            ..Default::default()
+        };
+        let enabled = super::enabled_search_providers(&settings);
+        assert!(enabled.is_empty());
+        let _ = super::search_providers(&registry, &enabled, "test").await;
+        assert_eq!(audius_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(jamendo_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(archive_calls.load(Ordering::SeqCst), 0);
     }
 }

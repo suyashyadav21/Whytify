@@ -35,6 +35,7 @@ pub(super) fn track(e: &Entry) -> Track {
         cover: cover(&e.artwork),
         explicit: false,
         license: None,
+        ia_source: None,
     }
 }
 

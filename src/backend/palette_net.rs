@@ -33,6 +33,7 @@ pub fn allowed_image_url(s: &str) -> bool {
                     "sndcdn.com",
                     "audius.co",
                     "jamendo.com",
+                    "archive.org",
                 ]
                 .iter()
                 .any(|d| h == *d || h.ends_with(&format!(".{d}")))
@@ -216,5 +217,8 @@ mod tests {
         ));
         assert!(!allowed_image_url("https://eviljamendo.com/img.jpg"));
         assert!(!allowed_image_url("https://jamendo.com.evil.com/img.jpg"));
+        assert!(allowed_image_url("https://archive.org/services/img/gd1977"));
+        assert!(!allowed_image_url("https://evilarchive.org/img.jpg"));
+        assert!(!allowed_image_url("https://archive.org.evil.com/img.jpg"));
     }
 }

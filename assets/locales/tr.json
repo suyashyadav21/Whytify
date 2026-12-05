@@ -601,6 +601,7 @@
   "settings.privacy.net.spotify": "open.spotify.com: Spotify listesi getirirken, yalnızca o sırada.",
   "settings.privacy.net.youtube": "YouTube / YouTube Music: arama, şarkı akışı ve Ana Sayfa önerileri (dilin ve bölgenle).",
   "settings.privacy.row.apple": "Yalnızca bir Apple Music bağlantısı içe aktarılırken: yapıştırdığınız bağlantıdaki albüm veya liste.",
+  "settings.privacy.row.archive": "Only when Internet Archive is enabled in Settings > General or when playing an Internet Archive track: sends search terms or item identifiers to archive.org.",
   "settings.privacy.row.audio": "Şarkı çalarken: yalnızca o şarkının ses verisi istenir.",
   "settings.privacy.row.audius": "Yalnızca Ayarlar > Genel içinde Audius etkinleştirildiğinde veya bir Audius parçası çalınırken: arama terimlerini veya parça kimliğini gönderir. Akış yönlendirmeleri genel IP adreslerine HTTPS:443 olarak doğrulanır.",
   "settings.privacy.row.catalog": "Arama yaptığında ya da sanatçı, albüm, liste açtığında: aradığın metin veya öğenin kimliği gider. Hesap yok.",

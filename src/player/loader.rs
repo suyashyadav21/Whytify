@@ -36,6 +36,9 @@ pub(super) fn start_current(start_secs: f64, autoplay: bool) {
 }
 
 async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fresh: bool) {
+    if let Some((ident, file)) = &track.ia_source {
+        crate::backend::providers::archive::register_source(&track.id, ident, file);
+    }
     let quality = store::settings().get().quality();
     // The retry must not get the address that just failed from the backend's memory.
     let result = if fresh {
