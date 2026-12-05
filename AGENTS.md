@@ -31,3 +31,9 @@ Project folder: C:\Projects\Whytify (Windows, PowerShell).
 3. cargo test
 4. If styles changed: cd tools; npm ci; npm run css
 5. cargo run --release and confirm the feature works; describe or screenshot it.
+
+## Tests
+- Upstream tests are gitignored (/tests/, /src/**/*_tests.rs), so do not add
+  files named *_tests.rs. Write new unit tests inline in the module
+  (#[cfg(test)] mod tests) so they are committed.
+- GitHub workflows are unused; the checks below are the only gate.
