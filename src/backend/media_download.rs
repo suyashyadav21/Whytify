@@ -96,7 +96,7 @@ impl Media {
     }
 
     /// The downloaded file and its mime type, when `key` is downloaded.
-    pub(super) async fn downloaded_file(&self, key: &str) -> Option<(PathBuf, String)> {
+    pub(in crate::backend) async fn downloaded_file(&self, key: &str) -> Option<(PathBuf, String)> {
         use crate::backend::provider::{route_id, ProviderId};
         if !route_id(key).is_some_and(|p| p != ProviderId::Local) {
             return None;

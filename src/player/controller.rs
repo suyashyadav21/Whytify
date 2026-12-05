@@ -80,6 +80,8 @@ pub(super) struct Core {
     pub ended: bool,
     /// Bumped by every `play_now`, so a slower "look up, then play" never overrides a newer play.
     pub play_request: u64,
+    /// Generation for which a fallback-source toast was already shown.
+    pub fallback_toasted_gen: u64,
 }
 
 thread_local! {

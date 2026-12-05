@@ -10,8 +10,6 @@ use std::time::Duration;
 
 const RESULTS: u32 = 20;
 const SEARCH_LIMIT: Duration = Duration::from_secs(25);
-/// A fallback match may differ from the wanted song by at most this much.
-const MATCH_SECONDS: f64 = 5.0;
 
 /// The 300 px artwork when offered, else the largest one, on an allowed image host.
 fn artwork(e: &Value) -> String {
@@ -72,21 +70,6 @@ pub async fn search(term: String) -> Result<Value, CatalogError> {
         .await
         .map_err(|e| CatalogError::BadResponse(e.to_string()))?;
     Ok(json!({ "items": entries(&v) }))
-}
-
-/// The first result when its length is within [`MATCH_SECONDS`] of `seconds`.
-pub(crate) fn pick_match(found: &[Entry], seconds: f64) -> Option<String> {
-    let first = found.first()?;
-    ((first.seconds as f64 - seconds).abs() <= MATCH_SECONDS).then(|| first.key.clone())
-}
-
-/// The SoundCloud id of "artist title" when its length matches (`seconds` must be known).
-pub async fn find_match(artist: String, title: String, seconds: f64) -> Option<String> {
-    if seconds <= 0.0 || title.trim().is_empty() {
-        return None;
-    }
-    let v = scsearch(&format!("{artist} {title}"), 1).await.ok()?;
-    pick_match(&entries(&v), seconds)
 }
 
 #[cfg(all(test, private_tests))]

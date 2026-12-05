@@ -6,6 +6,7 @@ pub mod api;
 pub mod catalog;
 mod convert;
 pub mod error;
+pub mod fallback;
 pub mod import;
 pub mod import_flow;
 mod innertube;

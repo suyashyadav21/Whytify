@@ -48,6 +48,7 @@ Notes:
 * **Listen together invites** (`whytify://j/<code>`) are not stored anywhere; opening the link launches the app and joins the session.
 * **Share links** (`whytify://s/<id>`) are stored on the public Nostr relays listed above and opened directly in the app.
 * **Discord Rich Presence** is disabled by default and only connects to the local Discord IPC socket when enabled with your own Discord Application ID in Settings > General.
+* **Provider fallback**: when a track's primary stream fails (except local files and offline downloads), Whytify searches SoundCloud and any enabled providers (at most 2 providers total, under a 4-second deadline) using only the track title and artist. Disabled providers are never queried.
 * Reading the clipboard for a playlist link (import dialog) happens locally; the text is not sent
   anywhere unless it is a supported link and you continue.
 * Access to YouTube is governed by YouTube's own terms of service. Whytify is not affiliated with

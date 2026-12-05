@@ -11,7 +11,7 @@ use super::{
     media::Media,
     provider::{LocalProvider, ProviderId, ProviderRegistry, SoundCloudProvider, YouTubeProvider},
     providers::{archive::ArchiveProvider, audius::AudiusProvider, jamendo::JamendoProvider},
-    share, soundcloud, spotify_account, spotify_auth, translate, ytdlp,
+    share, spotify_account, spotify_auth, translate, ytdlp,
 };
 use crate::model::*;
 use serde_json::Value;
@@ -31,6 +31,7 @@ struct Backend {
     catalog: Arc<Catalog>,
     media: Arc<Media>,
     providers: ProviderRegistry,
+    fallback_cache: super::fallback::FallbackCache,
     root: PathBuf,
 }
 
@@ -75,6 +76,7 @@ pub fn init() -> ApiResult<()> {
         catalog,
         media,
         providers,
+        fallback_cache: super::fallback::FallbackCache::new(),
         root,
     };
     if BACKEND.set(backend).is_ok() {
@@ -389,6 +391,8 @@ pub struct Stream {
     pub url: String,
     pub mime: String,
     pub seconds: Option<f64>,
+    /// Set when a fallback provider served the stream instead of the track's own provider.
+    pub via: Option<String>,
 }
 
 /// A downloaded track: its saved metadata, size on disk and when it was saved (Unix ms).
@@ -443,6 +447,7 @@ pub async fn stream(track_id: &str, quality: Quality) -> ApiResult<Stream> {
         url: r.url,
         mime: r.mime,
         seconds: r.seconds,
+        via: None,
     })
 }
 
@@ -459,17 +464,34 @@ pub async fn stream_fresh(track_id: &str, quality: Quality) -> ApiResult<Stream>
         url: r.url,
         mime: r.mime,
         seconds: r.seconds,
+        via: None,
     })
 }
 
-/// When YouTube cannot play `track` at all: the same song from SoundCloud, if one with the same
-/// length (within 5 s) is found.
-pub async fn stream_soundcloud_copy(track: &Track, quality: Quality) -> ApiResult<Stream> {
-    let (artist, title) = (track.artists_label(), track.title.to_string());
-    let seconds = track.duration_ms as f64 / 1000.0;
-    let found = run(soundcloud::find_match(artist, title, seconds)).await?;
-    let id = found.ok_or(ApiError::Media(super::error::MediaError::Unavailable))?;
-    stream(&id, quality).await
+/// Generalized fallback when a track's primary stream fails: tries SoundCloud first (unless
+/// already `sc-`) and then enabled providers, without changing `track.id`.
+pub async fn stream_fallback(track: &Track, quality: Quality) -> ApiResult<Stream> {
+    let b = backend_ref()?;
+    let track = track.clone();
+    let settings = crate::store::settings().get();
+    let (r, via) = run(async move {
+        super::fallback::resolve_fallback(
+            &b.media,
+            &b.providers,
+            &b.fallback_cache,
+            &settings,
+            &track,
+            quality.as_str(),
+        )
+        .await
+    })
+    .await??;
+    Ok(Stream {
+        url: r.url,
+        mime: r.mime,
+        seconds: r.seconds,
+        via: Some(via.to_owned()),
+    })
 }
 
 /// Warm the stream cache for tracks likely to play next. Fire and forget.

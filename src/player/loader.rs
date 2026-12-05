@@ -12,7 +12,7 @@ use crate::backend::{api, Coded};
 use crate::i18n::t;
 use crate::model::Track;
 use crate::store;
-use crate::ui::toast_error;
+use crate::ui::{toast, toast_error};
 
 /// Load the current queue entry into the engine and (optionally) start it.
 pub(super) fn start_current(start_secs: f64, autoplay: bool) {
@@ -43,11 +43,8 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
     // The retry must not get the address that just failed from the backend's memory.
     let result = if fresh {
         match api::stream_fresh(&track.id, quality).await {
-            // Last resort before giving up on the song: its SoundCloud copy.
-            Err(e) if !track.is_local() && !track.id.starts_with("sc-") => {
-                api::stream_soundcloud_copy(&track, quality)
-                    .await
-                    .map_err(|_| e)
+            Err(e) if !track.is_local() => {
+                api::stream_fallback(&track, quality).await.map_err(|_| e)
             }
             other => other,
         }
@@ -60,6 +57,16 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
     match result {
         Ok(stream) => {
             with_core(|c| c.loaded = true);
+            if let Some(via) = stream.via.as_deref() {
+                let show = with_core(|c| {
+                    let first = c.fallback_toasted_gen != generation;
+                    c.fallback_toasted_gen = generation;
+                    first
+                });
+                if show {
+                    toast(format!("Playing via {via}"));
+                }
+            }
             engine::load(generation, &stream.url, start, autoplay);
             if !autoplay {
                 set_status(Status::Paused);
