@@ -19,15 +19,21 @@ use discord_rich_presence::{
     DiscordIpc, DiscordIpcClient,
 };
 
-use crate::features::settings::boot::DISCORD;
+use crate::features::settings::boot::{DISCORD, DISCORD_APP_ID};
 use crate::i18n::t;
 use crate::player::controller as ctl;
 use crate::store::library::now_ms;
 use presence::{view, worth_sending, NowPlaying, PresenceView};
 
 const RETRY: Duration = Duration::from_secs(15);
-/// OpenWave's Discord application (its name is what Discord shows as "Listening to …").
-const APP_ID: &str = "1561132308793270312";
+
+fn effective_app_id(enabled: bool, app_id: &str) -> String {
+    if enabled {
+        app_id.trim().to_owned()
+    } else {
+        String::new()
+    }
+}
 
 /// What the UI wants Discord to show.
 #[derive(Clone, Debug, PartialEq)]
@@ -159,11 +165,7 @@ fn now_playing() -> Option<NowPlaying> {
 pub fn use_discord_presence() {
     let last = use_hook(|| Rc::new(RefCell::new((None::<String>, None::<PresenceView>))));
     use_effect(move || {
-        let wanted_id = if *DISCORD.read() {
-            APP_ID.to_owned()
-        } else {
-            String::new()
-        };
+        let wanted_id = effective_app_id(*DISCORD.read(), &DISCORD_APP_ID.read());
         let next = now_playing().and_then(|np| view(&np, now_ms() as i64));
         let next = if wanted_id.is_empty() { None } else { next };
         let mut last = last.borrow_mut();
@@ -182,4 +184,17 @@ pub fn use_discord_presence() {
             button_label: t("discord.listen_button"),
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disabled_or_empty_app_id_disables_presence() {
+        assert_eq!(effective_app_id(false, "123456"), "");
+        assert_eq!(effective_app_id(true, ""), "");
+        assert_eq!(effective_app_id(true, "   "), "");
+        assert_eq!(effective_app_id(true, " 123456 "), "123456");
+    }
 }

@@ -71,6 +71,13 @@ pub fn DiscordCard(settings: Arc<Settings>, on_change: EventHandler<SettingsChan
                 checked: settings.discord_enabled,
                 on_change: move |v| on_change.call(SettingsChange::DiscordEnabled(v)),
             }
+            Row { label: "Discord Application ID", stack: true,
+                TextInput {
+                    aria_label: "Discord Application ID",
+                    value: settings.discord_app_id.clone(),
+                    oninput: move |v: String| on_change.call(SettingsChange::DiscordAppId(v)),
+                }
+            }
         }
     }
 }

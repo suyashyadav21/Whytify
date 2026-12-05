@@ -46,6 +46,8 @@ pub fn runtime_of(s: &Settings) -> Runtime {
 
 /// The Discord status switch, as saved (read by `features::discord`).
 pub static DISCORD: GlobalSignal<bool> = Signal::global(|| false);
+/// The user-supplied Discord Application ID (empty = disabled).
+pub static DISCORD_APP_ID: GlobalSignal<String> = Signal::global(String::new);
 /// The user's own stylesheet, as saved.
 pub static USER_CSS: GlobalSignal<String> = Signal::global(String::new);
 /// "Close to tray" switch, as saved (read by the tray host).
@@ -88,6 +90,9 @@ pub fn apply_extras(s: &Settings) {
     if *DISCORD.peek() != s.discord_enabled {
         *DISCORD.write() = s.discord_enabled;
     }
+    if *DISCORD_APP_ID.peek() != s.discord_app_id {
+        *DISCORD_APP_ID.write() = s.discord_app_id.clone();
+    }
     if *USER_CSS.peek() != s.user_css {
         *USER_CSS.write() = s.user_css.clone();
     }
@@ -119,7 +124,7 @@ pub fn apply_runtime(rt: Runtime, skip_look: bool) {
 
 #[cfg(debug_assertions)]
 fn debug_overrides_look() -> bool {
-    ["OPENWAVE_THEME", "OPENWAVE_ACCENT", "OPENWAVE_LOW_POWER"]
+    ["WHYTIFY_THEME", "WHYTIFY_ACCENT", "WHYTIFY_LOW_POWER"]
         .iter()
         .any(|k| std::env::var_os(k).is_some())
 }
@@ -174,7 +179,7 @@ mod tests {
         }
         assert_eq!(accent_of("pink"), Accent::Rose);
         assert_eq!(accent_of("blue"), Accent::Blue);
-        assert_eq!(accent_of("nonsense"), Accent::Teal);
+        assert_eq!(accent_of("nonsense"), Accent::Indigo);
     }
 
     #[test]

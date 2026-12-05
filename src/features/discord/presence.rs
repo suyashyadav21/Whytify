@@ -61,14 +61,14 @@ pub fn view(np: &NowPlaying, now_ms: i64) -> Option<PresenceView> {
     let end = (np.duration_s.is_finite() && np.duration_s > 1.0)
         .then(|| start + (np.duration_s * 1000.0).round() as i64);
     Some(PresenceView {
-        details: field(&np.title, "OpenWave"),
-        state: field(&np.artist, "OpenWave"),
+        details: field(&np.title, "Whytify"),
+        state: field(&np.artist, "Whytify"),
         large_image: np.cover.as_deref().and_then(image_url),
         large_text: np
             .album
             .as_deref()
             .filter(|a| a.trim().chars().count() >= 2)
-            .map(|a| field(a, "OpenWave")),
+            .map(|a| field(a, "Whytify")),
         start_ms: Some(start),
         end_ms: end,
         button_url: listen_url(&np.id),
@@ -146,7 +146,7 @@ mod tests {
         let v = view(&odd, 0).unwrap();
         assert_eq!(
             (v.details.as_str(), v.state.as_str()),
-            ("OpenWave", "OpenWave")
+            ("Whytify", "Whytify")
         );
         assert_eq!(
             (v.large_image, v.large_text, v.end_ms, v.button_url),
