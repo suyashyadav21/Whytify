@@ -606,6 +606,7 @@
   "settings.privacy.row.catalog": "搜索或打开艺人、专辑或列表时：你搜索的文字或项目 ID。无需账号。",
   "settings.privacy.row.github": "仅在你同意安装辅助文件时：官方 yt-dlp 发布版本及其校验和文件。",
   "settings.privacy.row.images": "显示封面时，窗口会请求该图片。为了用封面颜色为应用着色，Whytify 还会从相同主机下载一个小副本（用户代理 Whytify/版本），Windows 媒体浮层也会自行获取封面。",
+  "settings.privacy.row.jamendo": "Only when Jamendo is enabled in Settings > General with your own Client ID or when playing a Jamendo track: sends search terms or track id and your client_id.",
   "settings.privacy.row.lyrics": "仅在你开启歌词时：歌曲标题、艺人、专辑和时长。",
   "settings.privacy.row.lyrics_ytm": "仅在开启歌词时：用于获取 YouTube Music 同步歌词的视频 ID。",
   "settings.privacy.row.player": "播放歌曲时，以及为队列中的下一首歌和首页推荐提前请求：仅歌曲 ID 和匿名访客 ID。只请求流地址，绝不获取音频。不使用 Cookie，无需账号。",

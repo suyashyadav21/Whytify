@@ -249,6 +249,12 @@ pub struct Settings {
     /// Enable Audius music provider (opt-in, off by default).
     #[serde(default, deserialize_with = "lenient")]
     pub provider_audius: bool,
+    /// Enable Jamendo music provider (opt-in, off by default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub provider_jamendo: bool,
+    /// User-supplied Jamendo API client_id (empty = not configured).
+    #[serde(default, deserialize_with = "lenient")]
+    pub jamendo_client_id: String,
     /// Closing the window keeps Whytify playing in the system tray.
     #[serde(deserialize_with = "lenient")]
     pub close_to_tray: bool,
@@ -290,6 +296,8 @@ impl Default for Settings {
             discord_enabled: false,
             discord_app_id: String::new(),
             provider_audius: false,
+            provider_jamendo: false,
+            jamendo_client_id: String::new(),
             close_to_tray: false,
             user_css: String::new(),
             custom: Customization::default(),
@@ -324,6 +332,8 @@ pub enum SettingsChange {
     DiscordEnabled(bool),
     DiscordAppId(String),
     ProviderAudius(bool),
+    ProviderJamendo(bool),
+    JamendoClientId(String),
     CloseToTray(bool),
     UserCss(String),
     Custom(Customization),
@@ -360,6 +370,10 @@ impl Settings {
                 next.discord_app_id = v.trim().chars().take(64).collect();
             }
             SettingsChange::ProviderAudius(v) => next.provider_audius = v,
+            SettingsChange::ProviderJamendo(v) => next.provider_jamendo = v,
+            SettingsChange::JamendoClientId(v) => {
+                next.jamendo_client_id = v.trim().chars().take(64).collect();
+            }
             SettingsChange::CloseToTray(v) => next.close_to_tray = v,
             SettingsChange::UserCss(v) => next.user_css = v,
             SettingsChange::Custom(v) => next.custom = v,
@@ -409,10 +423,10 @@ fn sanitize_presets(presets: Vec<EqPreset>) -> Vec<EqPreset> {
 
 impl Versioned for Settings {
     const FILE: &'static str = "settings.json";
-    const VERSION: u32 = 2;
+    const VERSION: u32 = 3;
 
     /// v0 files used `lang` (a code), `dark` (bool) and `cache_mb`.
-    /// v1 files predate `provider_audius` (and other pluggable provider flags).
+    /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo` and `jamendo_client_id`.
     fn migrate(mut doc: Value, from: u32) -> Value {
         let Some(o) = doc.as_object_mut() else {
             return doc;
@@ -431,6 +445,11 @@ impl Versioned for Settings {
         }
         if from <= 1 {
             o.entry("provider_audius").or_insert(Value::Bool(false));
+        }
+        if from <= 2 {
+            o.entry("provider_jamendo").or_insert(Value::Bool(false));
+            o.entry("jamendo_client_id")
+                .or_insert(Value::String(String::new()));
         }
         doc
     }
@@ -507,7 +526,24 @@ mod tests {
         assert_eq!(s.theme, ThemePref::Light);
         assert_eq!(s.accent, "violet");
         assert!(!s.provider_audius);
+        assert!(!s.provider_jamendo && s.jamendo_client_id.is_empty());
         assert_eq!(store.report().migrated_from, Some(1));
+    }
+
+    #[test]
+    fn v2_settings_migrates_to_v3_with_jamendo_disabled() {
+        let d = dir();
+        std::fs::write(
+            d.join("settings.json"),
+            br#"{"version":2,"provider_audius":true}"#,
+        )
+        .unwrap();
+        let store = Store::<Settings>::open(&d);
+        let s = store.get();
+        assert!(s.provider_audius);
+        assert!(!s.provider_jamendo);
+        assert!(s.jamendo_client_id.is_empty());
+        assert_eq!(store.report().migrated_from, Some(2));
     }
 
     #[test]
@@ -570,7 +606,7 @@ mod tests {
         store.flush().unwrap();
         let raw = std::fs::read_to_string(d.join("settings.json")).unwrap();
         assert!(
-            raw.contains("\"version\":2")
+            raw.contains("\"version\":3")
                 && !raw.contains("\"lang\"")
                 && !raw.contains("legacy_flag")
         );

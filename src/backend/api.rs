@@ -10,7 +10,7 @@ use super::{
     lyrics_cache,
     media::Media,
     provider::{LocalProvider, ProviderId, ProviderRegistry, SoundCloudProvider, YouTubeProvider},
-    providers::audius::AudiusProvider,
+    providers::{audius::AudiusProvider, jamendo::JamendoProvider},
     share, soundcloud, spotify_account, spotify_auth, translate, ytdlp,
 };
 use crate::model::*;
@@ -67,6 +67,7 @@ pub fn init() -> ApiResult<()> {
         Arc::new(SoundCloudProvider::new(media.clone())),
         Arc::new(LocalProvider::new(media.clone())),
         Arc::new(AudiusProvider),
+        Arc::new(JamendoProvider::default()),
     ]);
     let backend = Backend {
         rt,
@@ -164,43 +165,49 @@ pub async fn search(kind: SearchKind, term: &str) -> ApiResult<SearchResults> {
             ..SearchResults::default()
         });
     }
-    let want_audius =
-        kind.wants(SearchKind::Track) && crate::store::settings().get().provider_audius;
-    let audius_fut = async {
-        if !want_audius {
-            return None;
-        }
-        let b = backend_ref().ok()?;
+    let settings = crate::store::settings().get();
+    let want_audius = kind.wants(SearchKind::Track) && settings.provider_audius;
+    let want_jamendo = kind.wants(SearchKind::Track)
+        && settings.provider_jamendo
+        && !settings.jamendo_client_id.trim().is_empty();
+    let provider_search = |on: bool, pid: ProviderId, label: &'static str| {
         let term = term.to_owned();
-        let res = run(async move {
-            let p = b.providers.get(ProviderId::Audius)?;
-            tokio::time::timeout(Duration::from_secs(4), p.search(&term))
-                .await
-                .ok()?
-                .ok()
-        })
-        .await
-        .ok()??;
-        (!res.is_empty()).then_some((Text::from("Audius"), res))
+        async move {
+            if !on {
+                return None;
+            }
+            let b = backend_ref().ok()?;
+            let res = run(async move {
+                let p = b.providers.get(pid)?;
+                tokio::time::timeout(Duration::from_secs(4), p.search(&term))
+                    .await
+                    .ok()?
+                    .ok()
+            })
+            .await
+            .ok()??;
+            (!res.is_empty()).then_some((Text::from(label), res))
+        }
     };
-    let (t, ar, al, pl, audius) = futures_util::join!(
+    let (t, ar, al, pl, audius, jamendo) = futures_util::join!(
         section(kind.wants(SearchKind::Track), "tracks", term),
         section(kind.wants(SearchKind::Artist), "artists", term),
         section(kind.wants(SearchKind::Album), "albums", term),
         section(kind.wants(SearchKind::Playlist), "lists", term),
-        audius_fut,
+        provider_search(want_audius, ProviderId::Audius, "Audius"),
+        provider_search(want_jamendo, ProviderId::Jamendo, "Jamendo"),
     );
+    let provider_sections: Vec<(Text, Vec<Track>)> = audius.into_iter().chain(jamendo).collect();
     if kind != SearchKind::All {
         for r in [&t, &ar, &al, &pl] {
             if let Err(e) = r {
-                if audius.is_none() {
+                if provider_sections.is_empty() {
                     return Err(e.clone());
                 }
             }
         }
     }
     let list = |v: ApiResult<Value>| v.map(|v| convert::entries(&v, "items")).unwrap_or_default();
-    let provider_sections = audius.into_iter().collect();
     Ok(SearchResults {
         tracks: list(t).iter().map(convert::track).collect(),
         artists: list(ar).into_iter().map(convert::artist_item).collect(),

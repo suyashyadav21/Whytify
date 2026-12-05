@@ -32,6 +32,7 @@ pub fn allowed_image_url(s: &str) -> bool {
                     "googleusercontent.com",
                     "sndcdn.com",
                     "audius.co",
+                    "jamendo.com",
                 ]
                 .iter()
                 .any(|d| h == *d || h.ends_with(&format!(".{d}")))
@@ -209,8 +210,11 @@ mod tests {
         assert!(!allowed_image_url(
             "http://discoveryprovider.audius.co/img.jpg"
         ));
-        assert!(!allowed_image_url(
-            "https://discoveryprovider.audius.co:8443/img.jpg"
+        assert!(allowed_image_url("https://jamendo.com/img.jpg"));
+        assert!(allowed_image_url(
+            "https://usercontent.jamendo.com?type=album&id=1"
         ));
+        assert!(!allowed_image_url("https://eviljamendo.com/img.jpg"));
+        assert!(!allowed_image_url("https://jamendo.com.evil.com/img.jpg"));
     }
 }

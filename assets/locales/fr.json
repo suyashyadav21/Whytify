@@ -606,6 +606,7 @@
   "settings.privacy.row.catalog": "Quand tu recherches ou ouvres un artiste, un album ou une liste : le texte recherché ou l'identifiant de l'élément. Aucun compte.",
   "settings.privacy.row.github": "Uniquement si tu acceptes d'installer le fichier d'assistance : la version officielle de yt-dlp et son fichier de somme de contrôle.",
   "settings.privacy.row.images": "Quand une pochette s'affiche, la fenêtre la demande. Pour teinter l'appli avec les couleurs de la pochette, Whytify télécharge aussi une petite copie depuis les mêmes hôtes (user agent Whytify/version), et l'overlay multimédia de Windows récupère lui-même la pochette.",
+  "settings.privacy.row.jamendo": "Only when Jamendo is enabled in Settings > General with your own Client ID or when playing a Jamendo track: sends search terms or track id and your client_id.",
   "settings.privacy.row.lyrics": "Uniquement si tu actives les paroles : titre, artiste, album et durée du morceau.",
   "settings.privacy.row.lyrics_ytm": "Seulement si tu actives les paroles : l'identifiant de la vidéo, pour les paroles synchronisées de YouTube Music.",
   "settings.privacy.row.player": "Quand tu lances un titre, et à l'avance pour les prochains titres de la file d'attente et les suggestions de l'Accueil : uniquement l'identifiant du titre et l'identifiant visiteur anonyme. Seule l'adresse du flux est demandée, jamais l'audio. Aucun cookie, aucun compte.",

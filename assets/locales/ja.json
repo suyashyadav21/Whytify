@@ -606,6 +606,7 @@
   "settings.privacy.row.catalog": "検索したり、アーティスト、アルバム、リストを開いたりしたとき：検索したテキストまたは項目の ID。アカウントは不要です。",
   "settings.privacy.row.github": "補助ファイルのインストールに同意した場合のみ：yt-dlp の公式リリースとそのチェックサムファイル。",
   "settings.privacy.row.images": "ジャケットが表示されるとき、ウィンドウがその画像をリクエストします。ジャケットの色でアプリを色付けするため、Whytify は同じホストから小さなコピーもダウンロードします（ユーザーエージェント Whytify/バージョン）。また、Windows のメディアオーバーレイもジャケットを独自に取得します。",
+  "settings.privacy.row.jamendo": "Only when Jamendo is enabled in Settings > General with your own Client ID or when playing a Jamendo track: sends search terms or track id and your client_id.",
   "settings.privacy.row.lyrics": "歌詞をオンにした場合のみ：曲のタイトル、アーティスト、アルバム、長さ。",
   "settings.privacy.row.lyrics_ytm": "歌詞をオンにした場合のみ：YouTube Music の同期歌詞のための動画 ID。",
   "settings.privacy.row.player": "曲を再生するとき、およびキューの次の曲とホームのおすすめのために事前に：曲の ID と匿名の訪問者 ID のみ。リクエストするのはストリームアドレスだけで、音声は取得しません。Cookie もアカウントも使いません。",

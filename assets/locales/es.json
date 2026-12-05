@@ -606,6 +606,7 @@
   "settings.privacy.row.catalog": "Cuando buscas o abres un artista, álbum o lista: el texto que buscaste o el id del elemento. Sin cuenta.",
   "settings.privacy.row.github": "Solo si aceptas instalar el archivo auxiliar: la versión oficial de yt-dlp y su archivo de suma de verificación.",
   "settings.privacy.row.images": "Cuando se muestra una portada, la ventana la solicita. Para teñir la app con los colores de la portada, Whytify también descarga una copia pequeña de los mismos servidores (agente de usuario Whytify/versión), y el panel multimedia de Windows obtiene la portada por su cuenta.",
+  "settings.privacy.row.jamendo": "Only when Jamendo is enabled in Settings > General with your own Client ID or when playing a Jamendo track: sends search terms or track id and your client_id.",
   "settings.privacy.row.lyrics": "Solo si activas las letras: título de la canción, artista, álbum y duración.",
   "settings.privacy.row.lyrics_ytm": "Solo si activas las letras: el id del vídeo, para las letras sincronizadas de YouTube Music.",
   "settings.privacy.row.player": "Cuando reproduces una canción, y por adelantado para las siguientes canciones de la cola y las sugerencias de Inicio: solo el id de la canción y el id de visitante anónimo. Solo se solicita la dirección de streaming, nunca el audio. Sin cookies ni cuenta.",

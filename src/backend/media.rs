@@ -106,15 +106,17 @@ pub fn soundcloud_id(key: &str) -> Option<&str> {
         .filter(|d| (1..=20).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// Only HTTPS media hosts of YouTube are ever fetched or followed.
+/// Only HTTPS media hosts of YouTube (or Jamendo) are ever fetched or followed.
 pub(super) fn stream_url(s: &str) -> bool {
     reqwest::Url::parse(s).is_ok_and(|u| {
         u.scheme() == "https"
             && u.username().is_empty()
             && u.password().is_none()
             && u.port_or_known_default() == Some(443)
-            && u.host_str()
-                .is_some_and(|h| h.ends_with(".googlevideo.com"))
+            && u.host_str().is_some_and(|h| {
+                let h = h.to_ascii_lowercase();
+                h.ends_with(".googlevideo.com") || h == "jamendo.com" || h.ends_with(".jamendo.com")
+            })
     })
 }
 
@@ -273,7 +275,12 @@ impl Media {
                     "local",
                 ));
             }
-            Some(ProviderId::YouTube | ProviderId::SoundCloud | ProviderId::Audius) => {}
+            Some(
+                ProviderId::YouTube
+                | ProviderId::SoundCloud
+                | ProviderId::Audius
+                | ProviderId::Jamendo,
+            ) => {}
             _ => return Err(MediaError::InvalidTrackId),
         }
         // A downloaded track plays from disk, with or without a connection.
@@ -308,6 +315,24 @@ impl Media {
                         expires,
                     } => (Input::VerifiedWeb { url, host, addrs }, expires),
                     StreamSource::Web { url, expires } => (Input::Web(url), expires),
+                    StreamSource::File { path } => (Input::File(path), None),
+                    StreamSource::Local { path } => (Input::Local(path), None),
+                };
+                let result = self.grant(input, s.mime, s.seconds);
+                self.remember(cache_key, expires, &result).await;
+                return Ok((result, s.via));
+            }
+            Some(ProviderId::Jamendo) => {
+                let p = super::providers::jamendo::JamendoProvider::default();
+                let s = p.resolve_stream(key, quality).await?;
+                let (input, expires) = match s.source {
+                    StreamSource::Web { url, expires } => (Input::Web(url), expires),
+                    StreamSource::VerifiedWeb {
+                        url,
+                        host,
+                        addrs,
+                        expires,
+                    } => (Input::VerifiedWeb { url, host, addrs }, expires),
                     StreamSource::File { path } => (Input::File(path), None),
                     StreamSource::Local { path } => (Input::Local(path), None),
                 };

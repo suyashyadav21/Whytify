@@ -628,6 +628,7 @@
   "settings.privacy.row.catalog": "Когда ты ищешь или открываешь исполнителя, альбом или плейлист: текст запроса или идентификатор элемента. Без аккаунта.",
   "settings.privacy.row.github": "Только если ты согласишься установить вспомогательный файл: официальный релиз yt-dlp и файл с его контрольной суммой.",
   "settings.privacy.row.images": "Когда показывается обложка, окно запрашивает её. Чтобы окрасить приложение в цвета обложки, Whytify также скачивает её уменьшенную копию с тех же серверов (user agent Whytify/версия), а медиаоверлей Windows загружает обложку сам.",
+  "settings.privacy.row.jamendo": "Only when Jamendo is enabled in Settings > General with your own Client ID or when playing a Jamendo track: sends search terms or track id and your client_id.",
   "settings.privacy.row.lyrics": "Только если ты включишь тексты: название трека, исполнитель, альбом и длительность.",
   "settings.privacy.row.lyrics_ytm": "Только если включить тексты: id видео для синхронизированных текстов YouTube Music.",
   "settings.privacy.row.player": "Когда ты включаешь трек, а также заранее для следующих треков в очереди и рекомендаций на главной: только идентификатор трека и анонимный идентификатор посетителя. Запрашивается только адрес потока, никогда не аудио. Без cookie и без аккаунта.",

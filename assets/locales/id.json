@@ -606,6 +606,7 @@
   "settings.privacy.row.catalog": "Saat kamu mencari atau membuka artis, album, atau daftar: teks yang kamu cari atau ID item. Tanpa akun.",
   "settings.privacy.row.github": "Hanya jika kamu setuju memasang file pembantu: rilis resmi yt-dlp dan file checksum-nya.",
   "settings.privacy.row.images": "Saat sampul ditampilkan, jendela memintanya. Untuk mewarnai aplikasi dengan warna sampul, Whytify juga mendownload salinan kecil dari host yang sama (user agent Whytify/versi), dan overlay media Windows mengambil sampulnya sendiri.",
+  "settings.privacy.row.jamendo": "Only when Jamendo is enabled in Settings > General with your own Client ID or when playing a Jamendo track: sends search terms or track id and your client_id.",
   "settings.privacy.row.lyrics": "Hanya jika kamu mengaktifkan lirik: judul lagu, artis, album, dan durasi.",
   "settings.privacy.row.lyrics_ytm": "Hanya jika lirik diaktifkan: id video lagu, untuk lirik bersinkron YouTube Music.",
   "settings.privacy.row.player": "Saat kamu memutar lagu, dan lebih awal untuk lagu berikutnya di antrean serta saran Beranda: hanya ID lagu dan ID pengunjung anonim. Hanya alamat stream yang diminta, tidak pernah audio. Tanpa cookie, tanpa akun.",

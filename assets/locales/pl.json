@@ -628,6 +628,7 @@
   "settings.privacy.row.catalog": "Gdy wyszukujesz lub otwierasz wykonawcę, album albo listę: wyszukiwany tekst lub identyfikator elementu. Bez konta.",
   "settings.privacy.row.github": "Tylko jeśli zgodzisz się zainstalować plik pomocniczy: oficjalne wydanie yt-dlp i jego plik sumy kontrolnej.",
   "settings.privacy.row.images": "Gdy wyświetlana jest okładka, okno ją pobiera. Aby zabarwić aplikację kolorami okładki, Whytify pobiera też jej małą kopię z tych samych hostów (user agent Whytify/wersja), a nakładka multimediów systemu Windows sama pobiera okładkę.",
+  "settings.privacy.row.jamendo": "Only when Jamendo is enabled in Settings > General with your own Client ID or when playing a Jamendo track: sends search terms or track id and your client_id.",
   "settings.privacy.row.lyrics": "Tylko jeśli włączysz teksty: tytuł utworu, wykonawca, album i długość.",
   "settings.privacy.row.lyrics_ytm": "Tylko po włączeniu tekstów: id filmu, dla zsynchronizowanych tekstów YouTube Music.",
   "settings.privacy.row.player": "Gdy odtwarzasz utwór, a także z wyprzedzeniem dla kolejnych utworów w kolejce i propozycji na stronie głównej: tylko identyfikator utworu i anonimowy identyfikator odwiedzającego. Pobierany jest tylko adres strumienia, nigdy dźwięk. Bez plików cookie, bez konta.",

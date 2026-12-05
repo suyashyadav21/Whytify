@@ -606,6 +606,7 @@
   "settings.privacy.row.catalog": "Arama yaptığında ya da sanatçı, albüm, liste açtığında: aradığın metin veya öğenin kimliği gider. Hesap yok.",
   "settings.privacy.row.github": "Yalnızca yardımcı dosyayı indirmeyi onaylarsan: resmi yt-dlp sürümü ve özet dosyası istenir.",
   "settings.privacy.row.images": "Bir kapak gösterildiğinde pencere onu ister. Uygulamayı kapağın renklerine boyamak için Whytify aynı sunuculardan küçük bir kopya da indirir (istemci adı: Whytify/sürüm); Windows ortam denetimi de kapağı kendisi alır.",
+  "settings.privacy.row.jamendo": "Only when Jamendo is enabled in Settings > General with your own Client ID or when playing a Jamendo track: sends search terms or track id and your client_id.",
   "settings.privacy.row.lyrics": "Yalnızca sözleri açarsan: şarkı adı, sanatçı, albüm ve süre.",
   "settings.privacy.row.lyrics_ytm": "Yalnızca sözleri açarsan: YouTube Music'in zamanlı sözleri için şarkının video kimliği.",
   "settings.privacy.row.player": "Bir şarkıyı çaldığında; ayrıca sıradaki şarkılar ile Ana Sayfa önerileri için önceden: yalnızca şarkı numarası ve anonim ziyaretçi numarası. Ses değil, sadece yayın adresi istenir. Çerez ve hesap yok.",

@@ -606,6 +606,7 @@
   "settings.privacy.row.catalog": "Als je zoekt of een artiest, album of lijst opent: de tekst waarop je zocht of de id van het item. Geen account.",
   "settings.privacy.row.github": "Alleen als je akkoord gaat met het installeren van het hulpbestand: de officiële yt-dlp-release en het bijbehorende checksumbestand.",
   "settings.privacy.row.images": "Als een cover wordt getoond, vraagt het venster die op. Om de app in de kleuren van de cover te kleuren, downloadt Whytify ook een kleine kopie van dezelfde hosts (user agent Whytify/versie), en de mediaoverlay van Windows haalt de cover zelf op.",
+  "settings.privacy.row.jamendo": "Only when Jamendo is enabled in Settings > General with your own Client ID or when playing a Jamendo track: sends search terms or track id and your client_id.",
   "settings.privacy.row.lyrics": "Alleen als je songteksten aanzet: titel, artiest, album en lengte van het nummer.",
   "settings.privacy.row.lyrics_ytm": "Alleen als je songteksten aanzet: de video-id, voor de getimede teksten van YouTube Music.",
   "settings.privacy.row.player": "Als je een nummer afspeelt, en vooraf voor de volgende nummers in de wachtrij en de suggesties op Home: alleen de id van het nummer en de anonieme bezoekers-id. Alleen het streamadres wordt opgevraagd, nooit audio. Geen cookies, geen account.",

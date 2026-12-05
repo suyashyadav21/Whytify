@@ -606,6 +606,7 @@
   "settings.privacy.row.catalog": "검색하거나 아티스트, 앨범, 목록을 열 때: 검색한 텍스트 또는 항목 ID. 계정은 필요 없어요.",
   "settings.privacy.row.github": "도우미 파일 설치에 동의한 경우에만: 공식 yt-dlp 릴리스와 체크섬 파일.",
   "settings.privacy.row.images": "커버가 표시될 때 창이 해당 이미지를 요청해요. 커버 색상으로 앱을 물들이기 위해 Whytify도 같은 호스트에서 작은 사본을 다운로드하며(사용자 에이전트 Whytify/버전), Windows 미디어 오버레이도 커버를 직접 가져와요.",
+  "settings.privacy.row.jamendo": "Only when Jamendo is enabled in Settings > General with your own Client ID or when playing a Jamendo track: sends search terms or track id and your client_id.",
   "settings.privacy.row.lyrics": "가사를 켠 경우에만: 곡 제목, 아티스트, 앨범, 길이.",
   "settings.privacy.row.lyrics_ytm": "가사를 켠 경우에만: YouTube Music 싱크 가사를 위한 동영상 ID.",
   "settings.privacy.row.player": "곡을 재생할 때, 그리고 대기열의 다음 곡과 홈 추천을 위해 미리: 곡 ID와 익명 방문자 ID만. 스트림 주소만 요청하며 오디오는 받지 않아요. 쿠키도 계정도 사용하지 않아요.",

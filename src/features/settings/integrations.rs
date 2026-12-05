@@ -81,3 +81,24 @@ pub fn DiscordCard(settings: Arc<Settings>, on_change: EventHandler<SettingsChan
         }
     }
 }
+
+#[component]
+pub fn JamendoCard(settings: Arc<Settings>, on_change: EventHandler<SettingsChange>) -> Element {
+    rsx! {
+        Card { class: "mt-5",
+            ToggleRow {
+                label: "Jamendo",
+                help: "Search and stream Creative Commons tracks from Jamendo (off by default; sends search terms to api.jamendo.com).",
+                checked: settings.provider_jamendo,
+                on_change: move |v| on_change.call(SettingsChange::ProviderJamendo(v)),
+            }
+            Row { label: "Jamendo Client ID", stack: true,
+                TextInput {
+                    aria_label: "Jamendo Client ID",
+                    value: settings.jamendo_client_id.clone(),
+                    oninput: move |v: String| on_change.call(SettingsChange::JamendoClientId(v)),
+                }
+            }
+        }
+    }
+}
