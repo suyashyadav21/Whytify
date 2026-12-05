@@ -75,7 +75,7 @@ pub fn Wordmark() -> Element {
         div { class: "relative flex h-full w-[248px] flex-none items-center gap-2.5 px-6 max-[1099px]:w-[76px] max-[1099px]:justify-center max-[1099px]:px-0",
             DragRegion { class: "absolute inset-0" }
             Emblem { height: 16, class: "pointer-events-none relative text-accent-text" }
-            span { class: "ow-display pointer-events-none relative text-lg font-extrabold tracking-tight text-fg max-[1099px]:sr-only", "OpenWave" }
+            span { class: "ow-display pointer-events-none relative text-lg font-extrabold tracking-tight text-fg max-[1099px]:sr-only", "Whytify" }
         }
     }
 }

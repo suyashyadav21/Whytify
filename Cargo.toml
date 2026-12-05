@@ -1,14 +1,11 @@
 [package]
-name = "openwave"
+name = "whytify"
 version = "0.2.6"
 edition = "2021"
 rust-version = "1.95"
-description = "A simple, private, local-first desktop music player"
+description = "A personal, local-first desktop music player"
 publish = false
 license = "MIT OR Apache-2.0"
-authors = ["meganek31"]
-repository = "https://github.com/bebeyat/openwave"
-homepage = "https://github.com/bebeyat/openwave"
 readme = "README.md"
 keywords = ["music", "player", "desktop", "dioxus", "youtube-music"]
 categories = ["multimedia::audio", "gui"]

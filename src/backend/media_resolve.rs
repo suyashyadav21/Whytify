@@ -183,7 +183,7 @@ mod tests {
     use crate::backend::media::Input;
 
     fn temp_root() -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("openwave-test-{}", uuid::Uuid::new_v4()))
+        std::env::temp_dir().join(format!("whytify-test-{}", uuid::Uuid::new_v4()))
     }
 
     async fn media_with_memo(expires: Option<u64>) -> (std::sync::Arc<Media>, String) {

@@ -143,7 +143,7 @@ mod tests {
 
 /// Debug helper for the visual check (`cargo test dump_test_covers -- --ignored`): writes four
 /// synthetic covers (yellow, black, white, red, blue, multicolor) as PNGs plus the `apply` payload of each
-/// (built from the PNG itself as a data URI) into `$OPENWAVE_COVER_DUMP`.
+/// (built from the PNG itself as a data URI) into `$WHYTIFY_COVER_DUMP`.
 #[cfg(test)]
 mod dump {
     use super::*;
@@ -183,7 +183,7 @@ mod dump {
     #[test]
     #[ignore]
     fn dump_test_covers() {
-        let Some(dir) = std::env::var_os("OPENWAVE_COVER_DUMP") else {
+        let Some(dir) = std::env::var_os("WHYTIFY_COVER_DUMP") else {
             return;
         };
         let dir = std::path::PathBuf::from(dir);

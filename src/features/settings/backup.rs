@@ -15,7 +15,7 @@ fn now_ms() -> u64 {
 
 async fn export() -> Result<bool, String> {
     let Some(file) = rfd::AsyncFileDialog::new()
-        .set_file_name("openwave-backup.json")
+        .set_file_name("whytify-backup.json")
         .add_filter("JSON", &["json"])
         .save_file()
         .await

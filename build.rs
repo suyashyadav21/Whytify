@@ -16,13 +16,13 @@ fn inner_markup(svg: &str) -> Option<&str> {
     svg.get(open_end..close).map(str::trim)
 }
 
-/// Puts `assets/branding/openwave.ico` into the Windows executable (Explorer, taskbar, installer).
+/// Puts `assets/branding/whytify.ico` into the Windows executable (Explorer, taskbar, installer).
 #[cfg(windows)]
 fn embed_exe_icon() {
     let mut res = winresource::WindowsResource::new();
-    res.set_icon("assets/branding/openwave.ico");
-    res.set("ProductName", "OpenWave");
-    res.set("FileDescription", "OpenWave music player");
+    res.set_icon("assets/branding/whytify.ico");
+    res.set("ProductName", "Whytify");
+    res.set("FileDescription", "Whytify music player");
     if let Err(e) = res.compile() {
         // A missing resource compiler must not block building from source.
         println!("cargo:warning=could not embed the exe icon: {e}");
@@ -35,7 +35,7 @@ fn embed_exe_icon() {}
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=assets/icons");
-    println!("cargo:rerun-if-changed=assets/branding/openwave.ico");
+    println!("cargo:rerun-if-changed=assets/branding/whytify.ico");
     embed_exe_icon();
 
     // Some unit tests live in `*_tests.rs` files that stay on the developer's machine (.gitignore).

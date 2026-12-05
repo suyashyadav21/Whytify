@@ -1,4 +1,4 @@
-//! Share links: a playlist (or one song) becomes `https://openwave.pages.dev/#<id>`, a link of the
+//! Share links: a playlist (or one song) becomes `whytify://s/<id>`, a link of the
 //! same length whatever the size of the list. The tracks are stored as a signed Nostr event
 //! (NIP-78 app data) on a few public relays; `<id>` is derived from the event content, so a reader
 //! can check that what a relay returned is exactly what was shared. No account: every share is
@@ -20,9 +20,7 @@ use super::error::ShareError;
 use super::palette_net::allowed_image_url;
 use crate::model::{Cover, Text, Track};
 
-/// The page that opens a share (or shows it in a browser). Fixed: old links must keep working.
-pub const BASE_URL: &str = "https://openwave.pages.dev/#";
-pub const SCHEME: &str = "openwave://s/";
+pub const SCHEME: &str = "whytify://s/";
 pub(super) const RELAYS: [&str; 5] = [
     "wss://relay.damus.io",
     "wss://nos.lol",
@@ -32,7 +30,7 @@ pub(super) const RELAYS: [&str; 5] = [
 ];
 /// NIP-78 "application-specific data".
 const KIND: u64 = 30078;
-const D_PREFIX: &str = "ow:";
+const D_PREFIX: &str = "wt:";
 const ID_LEN: usize = 10;
 const BASE62: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 /// Biggest relay messages are 1 MB; a list this big is ~5,000 songs.
@@ -60,18 +58,14 @@ struct Payload {
     t: Vec<Track>,
 }
 
-/// The share id inside a link: `https://openwave.pages.dev/#<id>` (scheme optional) or `openwave://s/<id>`.
+/// The share id inside a link: `whytify://s/<id>`.
 pub fn parse_link(input: &str) -> Option<String> {
     let s = input.trim().trim_end_matches('/');
-    let id = s
-        .strip_prefix(SCHEME)
-        .or_else(|| s.strip_prefix(BASE_URL))
-        .or_else(|| s.strip_prefix(&BASE_URL["https://".len()..]))?;
+    let id = s.strip_prefix(SCHEME)?;
     (id.len() == ID_LEN && id.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| id.to_owned())
 }
 
-/// What an `openwave://` link asks for: the share id, and the song to start from when one song was
-/// clicked on the share page (`openwave://s/<id>/<index>`).
+/// What a `whytify://` link asks for: the share id, and the song to start from (`whytify://s/<id>/<index>`).
 pub fn parse_open(input: &str) -> Option<(String, Option<usize>)> {
     let s = input.trim().trim_end_matches('/');
     if let Some((id, n)) = s.strip_prefix(SCHEME).and_then(|r| r.split_once('/')) {
@@ -81,7 +75,7 @@ pub fn parse_open(input: &str) -> Option<(String, Option<usize>)> {
 }
 
 pub fn link(id: &str) -> String {
-    format!("{BASE_URL}{id}")
+    format!("{SCHEME}{id}")
 }
 
 /// 10 base62 characters (~59 bits) of the SHA-256 of `content`.
@@ -204,7 +198,7 @@ pub(super) fn random32() -> Result<[u8; 32], ShareError> {
 pub fn signed_event(content: &str, created_at: u64) -> Result<Value, ShareError> {
     let tags = json!([
         ["d", format!("{D_PREFIX}{}", id_of(content))],
-        ["alt", "OpenWave shared playlist"]
+        ["alt", "Whytify shared playlist"]
     ]);
     sign(&new_key()?, KIND, tags, content, created_at)
 }

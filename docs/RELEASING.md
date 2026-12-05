@@ -1,11 +1,11 @@
-# Releasing OpenWave
+# Releasing Whytify
 
 **Every step on this page is performed by the repository owner.** Nothing here is automated to publish by
 itself: the release workflow only creates a *draft* release, and nothing leaves your machine until you push.
 
 ## 0. Placeholders to replace
 
-The repository is set to `bebeyat/openwave` everywhere (README links and download buttons, `Cargo.toml`,
+The repository is set to `bebeyat/whytify` everywhere (README links and download buttons, `Cargo.toml`,
 `src/features/settings/about.rs`, the installer, issue templates). If the repository is renamed, replace that
 string in all files.
 
@@ -24,8 +24,8 @@ The README uses the images and GIFs in `docs/media/` (light theme by default, a 
 changes so they show the current app.
 
 The download buttons link to fixed asset names under `releases/latest/download/`
-(`OpenWave-windows-x64-setup.exe`, `OpenWave-windows-x64-portable.zip`, `OpenWave-macos-arm64.zip`,
-`OpenWave-linux-x86_64.tar.gz`). The release workflow uploads these copies; keep the names unchanged.
+(`Whytify-windows-x64-setup.exe`, `Whytify-windows-x64-portable.zip`, `Whytify-macos-arm64.zip`,
+`Whytify-linux-x86_64.tar.gz`). The release workflow uploads these copies; keep the names unchanged.
 
 ## 3. Run every check locally
 
@@ -41,13 +41,13 @@ node scripts/gen-notices.mjs --check     # rewrites THIRD_PARTY_NOTICES.md; comm
 cargo build --release --locked
 ```
 
-Run `target\release\openwave.exe` and click through first run, search, play, import, settings and the yt-dlp
+Run `target\release\whytify.exe` and click through first run, search, play, import, settings and the yt-dlp
 download banner. Optionally build the installer locally (needs Inno Setup 6):
 
 ```powershell
-New-Item -ItemType Directory -Force stage\OpenWave, dist | Out-Null
-Copy-Item target\release\openwave.exe, README.md, LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md stage\OpenWave\
-& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=0.1.0 /DStageDir=$PWD\stage\OpenWave /DOutDir=$PWD\dist installer\openwave.iss
+New-Item -ItemType Directory -Force stage\Whytify, dist | Out-Null
+Copy-Item target\release\whytify.exe, README.md, LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md stage\Whytify\
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DAppVersion=0.1.0 /DStageDir=$PWD\stage\Whytify /DOutDir=$PWD\dist installer\whytify.iss
 ```
 
 Test it on a clean Windows user: install, launch, uninstall (the data question should default to "No").
@@ -61,7 +61,7 @@ Test it on a clean Windows user: install, launch, uninstall (the data question s
 ## 5. Publish the repository (first time only)
 
 ```powershell
-git remote add origin https://github.com/yourname/openwave.git
+git remote add origin https://github.com/yourname/whytify.git
 git push -u origin main
 ```
 
@@ -72,7 +72,7 @@ Then in the repository settings enable Dependabot alerts and, if wanted, Discuss
 ## 6. Tag and let CI create a DRAFT release
 
 ```powershell
-git tag -s v0.1.0 -m "OpenWave 0.1.0"    # or: git tag -a v0.1.0 -m "OpenWave 0.1.0"
+git tag -s v0.1.0 -m "Whytify 0.1.0"    # or: git tag -a v0.1.0 -m "Whytify 0.1.0"
 git push origin v0.1.0
 ```
 
@@ -86,9 +86,9 @@ creates a **draft** release. Watch the workflow under the Actions tab.
 3. Paste the `CHANGELOG.md` section into the release notes.
 4. Click **Publish release**. This is the moment the release becomes public.
 
-Publishing is also what ships the update: every OpenWave with "Update automatically" on finds the
+Publishing is also what ships the update: every Whytify with "Update automatically" on finds the
 new version on its next check (start-up, then every 6 hours). The installed Windows app downloads
-`OpenWave-windows-x64-setup.exe`, checks it against `SHA256SUMS` and installs it silently when the
+`Whytify-windows-x64-setup.exe`, checks it against `SHA256SUMS` and installs it silently when the
 user presses **Update** or closes the app. Portable, macOS and Linux copies get an **Update** button
 that opens the release page. So never rename those two assets, never publish a release whose tag
 differs from the `Cargo.toml` version (CI refuses to build one), and do not mark a broken build as
@@ -96,9 +96,9 @@ the latest release.
 
 ## Share page
 
-`site/` is the static page behind share links (`https://openwave.pages.dev`, Cloudflare Pages project
-`openwave`). It does not change with releases; after editing it run
-`npx wrangler@4.151.2 pages deploy site --project-name openwave --branch main`. Keep its relay list in sync
+`site/` is the static page behind share links (`https://whytify.pages.dev`, Cloudflare Pages project
+`whytify`). It does not change with releases; after editing it run
+`npx wrangler@4.151.2 pages deploy site --project-name whytify --branch main`. Keep its relay list in sync
 with `RELAYS` in `src/backend/share.rs`, and never change the link format: shared links must keep working.
 
 ## If something goes wrong

@@ -1,7 +1,7 @@
-//! "Tüm verilerimi sil": removes only the files OpenWave itself creates inside its data directory,
-//! matched by name pattern. Anything else in that folder (for example when `OPENWAVE_DATA_DIR`
+//! "Tüm verilerimi sil": removes only the files Whytify itself creates inside its data directory,
+//! matched by name pattern. Anything else in that folder (for example when `WHYTIFY_DATA_DIR`
 //! points at a shared directory) is never touched, and the wipe refuses folders that do not carry
-//! OpenWave's marker file or that are drive roots / the user's home or personal folders.
+//! Whytify's marker file or that are drive roots / the user's home or personal folders.
 
 use std::path::Path;
 
@@ -80,7 +80,7 @@ fn delete_matching(dir: &Path, is_ours: impl Fn(&str) -> bool, report: &mut Wipe
     }
 }
 
-/// Delete OpenWave's own data in `dir`. Refuses folders that are not clearly OpenWave's.
+/// Delete Whytify's own data in `dir`. Refuses folders that are not clearly Whytify's.
 pub fn wipe_own_data(dir: &Path) -> Result<WipeReport, Refusal> {
     datadir::check_wipe_target(dir)?;
     let mut report = WipeReport::default();
@@ -95,11 +95,6 @@ pub fn wipe_own_data(dir: &Path) -> Result<WipeReport, Refusal> {
         crate::backend::lyrics_cache::is_cache_file,
         &mut report,
     );
-    delete_matching(
-        &dir.join(crate::backend::update::DIR),
-        |n| n.starts_with("OpenWave-") && (n.ends_with("-setup.exe") || n.ends_with("-setup.part")),
-        &mut report,
-    );
     // Only folders that are now empty; anything else in them is not ours.
     for sub in [
         "cache",
@@ -107,7 +102,6 @@ pub fn wipe_own_data(dir: &Path) -> Result<WipeReport, Refusal> {
         "covers",
         "bin",
         crate::backend::lyrics_cache::DIR,
-        crate::backend::update::DIR,
     ] {
         let _ = std::fs::remove_dir(dir.join(sub));
     }
@@ -125,7 +119,7 @@ pub fn quiesce() {
 
 /// The word the user types to confirm; it names the app, not an action, so it is the same in
 /// every language and cannot be typed by accident.
-pub const CONFIRM_WORD: &str = "OpenWave";
+pub const CONFIRM_WORD: &str = "Whytify";
 
 pub fn confirmation_matches(typed: &str) -> bool {
     typed.trim().eq_ignore_ascii_case(CONFIRM_WORD)
@@ -268,8 +262,8 @@ mod tests {
 
     #[test]
     fn confirmation_needs_the_app_name() {
-        assert!(confirmation_matches("openwave"));
-        assert!(confirmation_matches("  OpenWave "));
+        assert!(confirmation_matches("whytify"));
+        assert!(confirmation_matches("  Whytify "));
         assert!(!confirmation_matches(""));
         assert!(!confirmation_matches("sil"));
     }

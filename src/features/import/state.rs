@@ -119,7 +119,7 @@ pub fn find_link(text: &str) -> Option<(Source, String)> {
     text.split_whitespace()
         .map(|w| w.trim_matches(|c: char| matches!(c, '<' | '>' | '"' | '\'' | ',' | ')' | '(')))
         .filter(|w| {
-            ["spotify", "youtube", "youtu.be", "openwave"]
+            ["spotify", "youtube", "youtu.be", "whytify"]
                 .iter()
                 .any(|k| w.contains(k))
         })

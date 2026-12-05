@@ -62,8 +62,8 @@ mod platform {
     pub fn init(hwnd: isize) -> Result<UnboundedReceiver<Key>, String> {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         let config = PlatformConfig {
-            dbus_name: "openwave",
-            display_name: "OpenWave",
+            dbus_name: "whytify",
+            display_name: "Whytify",
             // Windows needs the window handle; MPRIS and Now Playing do not.
             hwnd: cfg!(windows).then_some(hwnd as *mut c_void),
         };

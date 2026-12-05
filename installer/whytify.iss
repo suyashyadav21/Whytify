@@ -1,8 +1,8 @@
-; OpenWave installer (Inno Setup 6). Per-user install, no administrator rights needed.
+; Whytify installer (Inno Setup 6). Per-user install, no administrator rights needed.
 ;
-; Build locally (after `cargo build --release` and staging the files, see .github/workflows/release.yml):
-;   ISCC.exe /DAppVersion=0.1.0 /DStageDir=C:\path\to\stage\OpenWave /DOutDir=C:\path\to\dist installer\openwave.iss
-; StageDir must contain openwave.exe, README.md, LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md.
+; Build locally (after `cargo build --release` and staging the files):
+;   ISCC.exe /DAppVersion=0.2.6 /DStageDir=C:\path\to\stage\Whytify /DOutDir=C:\path\to\dist installer\whytify.iss
+; StageDir must contain whytify.exe, README.md, LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -14,20 +14,15 @@
   #define OutDir "..\dist"
 #endif
 
-#define AppName "OpenWave"
-#define AppExe "openwave.exe"
-#define AppUrl "https://github.com/bebeyat/openwave"
+#define AppName "Whytify"
+#define AppExe "whytify.exe"
 #define WebView2Link "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 
 [Setup]
 ; Unique id of this application. Never change it between releases (it links upgrades to uninstall).
-AppId={{3F422F78-3A3E-418D-A445-88D3787B72A1}
+AppId={{25C171D0-D84F-4F14-8E6F-3B0A94AC21AD}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppPublisher=meganek31
-AppPublisherURL={#AppUrl}
-AppSupportURL={#AppUrl}/issues
-AppUpdatesURL={#AppUrl}/releases
 VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
@@ -37,8 +32,8 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutDir}
-OutputBaseFilename=OpenWave-{#AppVersion}-windows-x64-setup
-SetupIconFile=..\assets\branding\openwave.ico
+OutputBaseFilename=Whytify-{#AppVersion}-windows-x64-setup
+SetupIconFile=..\assets\branding\whytify.ico
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2
 SolidCompression=yes
@@ -66,22 +61,20 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
-; openwave:// links: "Open in OpenWave" on a share page starts the app with the link.
-Root: HKA; Subkey: "Software\Classes\openwave"; ValueType: string; ValueName: ""; ValueData: "URL:OpenWave"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\openwave"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKA; Subkey: "Software\Classes\openwave\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"
-Root: HKA; Subkey: "Software\Classes\openwave\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
+; whytify:// links: starts the app with the link.
+Root: HKA; Subkey: "Software\Classes\whytify"; ValueType: string; ValueName: ""; ValueData: "URL:Whytify"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\whytify"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\whytify\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"
+Root: HKA; Subkey: "Software\Classes\whytify\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
-; The in-app updater runs this installer with /VERYSILENT /RELAUNCH=1 and expects OpenWave to come back.
-Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate
 
 [UninstallDelete]
 ; Only what the app or WebView2 may create next to the executable: never "{app}" itself recursively, because
-; the user may have picked an existing folder holding other files. User data lives in %APPDATA%\OpenWave and is
+; the user may have picked an existing folder holding other files. User data lives in %APPDATA%\Whytify and is
 ; handled (with a question) in the [Code] section below.
-Type: filesandordirs; Name: "{app}\openwave.exe.WebView2"
+Type: filesandordirs; Name: "{app}\whytify.exe.WebView2"
 Type: files; Name: "{app}\*.log"
 Type: dirifempty; Name: "{app}"
 
@@ -102,11 +95,6 @@ begin
   Result := v;
 end;
 
-function RelaunchAfterUpdate(): Boolean;
-begin
-  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
-end;
-
 function IsWebView2Installed(): Boolean;
 var
   v: String;
@@ -121,7 +109,7 @@ var
 begin
   if (CurStep = ssPostInstall) and (not IsWebView2Installed()) then
   begin
-    if MsgBox('OpenWave needs the Microsoft Edge WebView2 Runtime, which was not found on this PC.' + #13#10 +
+    if MsgBox('Whytify needs the Microsoft Edge WebView2 Runtime, which was not found on this PC.' + #13#10 +
               'It is included with current versions of Windows 10 and 11, but yours seems to lack it.' + #13#10#13#10 +
               'Open the Microsoft download page for the small installer now?',
               mbConfirmation, MB_YESNO) = IDYES then
@@ -135,12 +123,12 @@ var
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    DataDir := ExpandConstant('{userappdata}\OpenWave');
+    DataDir := ExpandConstant('{userappdata}\Whytify');
     if DirExists(DataDir) then
     begin
       { Default answer is "No": keep the user's library and settings. Unattended uninstalls always keep them. }
       if (not UninstallSilent) and
-         (MsgBox('Do you also want to delete your OpenWave data (library, playlists, settings, cache)?' + #13#10 +
+         (MsgBox('Do you also want to delete your Whytify data (library, playlists, settings, cache)?' + #13#10 +
                  DataDir + #13#10#13#10 +
                  'Choose No to keep it, for example to reinstall later.',
                  mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES) then

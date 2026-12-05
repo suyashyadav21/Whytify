@@ -211,7 +211,7 @@ pub static LANGUAGE_REVISION: GlobalSignal<u64> = Signal::global(|| 0);
 
 static CURRENT: AtomicU8 = AtomicU8::new(UNSET);
 
-/// The OS language when OpenWave has it, English otherwise.
+/// The OS language when Whytify has it, English otherwise.
 pub fn detect_system_language() -> Lang {
     sys_locale::get_locale()
         .and_then(|l| Lang::from_code(&l))

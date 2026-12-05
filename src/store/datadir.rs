@@ -1,18 +1,18 @@
 //! Ownership of the data directory.
 //!
-//! `OPENWAVE_DATA_DIR` can point anywhere, so "delete all my data" must be sure the folder is
-//! really OpenWave's. OpenWave writes a marker file when it creates or adopts a directory; the
+//! `WHYTIFY_DATA_DIR` can point anywhere, so "delete all my data" must be sure the folder is
+//! really Whytify's. Whytify writes a marker file when it creates or adopts a directory; the
 //! wipe refuses any directory without it and any folder that is (or contains) the user's home.
 
 use std::path::{Path, PathBuf};
 
-pub const MARKER: &str = ".openwave-data";
-pub const LOCK_FILE: &str = ".openwave.lock";
+pub const MARKER: &str = ".whytify-data";
+pub const LOCK_FILE: &str = ".whytify.lock";
 pub const CRASH_LOG: &str = "crash.log";
 /// A share link handed over by a second launch (see `features::share::inbox`).
 pub const OPEN_LINK: &str = "open-link.txt";
 
-/// Base names of the documents OpenWave keeps in its data directory (each may also exist with a
+/// Base names of the documents Whytify keeps in its data directory (each may also exist with a
 /// `.tmp`, `.bak`, `.corrupt-*` or `.quarantine-*` suffix).
 pub const OWN_FILES: [&str; 10] = [
     "settings.json",
@@ -30,7 +30,7 @@ pub const OWN_FILES: [&str; 10] = [
 /// Why a directory may not be wiped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// No marker: the folder was not created by OpenWave.
+    /// No marker: the folder was not created by Whytify.
     NotOurs,
     /// A drive root, the home folder, a parent of it, or one of the user's personal folders.
     Protected,
@@ -44,9 +44,9 @@ fn is_empty_dir(dir: &Path) -> bool {
     std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_none())
 }
 
-/// Mark `dir` as OpenWave's. Done only when the directory is new, empty, or the default per-user
+/// Mark `dir` as Whytify's. Done only when the directory is new, empty, or the default per-user
 /// location. Any other non-empty folder is never marked, even if it holds files named like
-/// OpenWave's (a custom `OPENWAVE_DATA_DIR` that was not created by OpenWave must not become wipeable).
+/// Whytify's (a custom `WHYTIFY_DATA_DIR` that was not created by Whytify must not become wipeable).
 /// Returns whether the marker is in place afterwards.
 pub fn ensure_marker(dir: &Path, is_default_location: bool) -> bool {
     if has_marker(dir) {
@@ -58,7 +58,7 @@ pub fn ensure_marker(dir: &Path, is_default_location: bool) -> bool {
     let adopt = !dir.exists() || is_default_location || is_empty_dir(dir);
     adopt
         && std::fs::create_dir_all(dir)
-            .and_then(|()| std::fs::write(dir.join(MARKER), b"OpenWave data folder\n"))
+            .and_then(|()| std::fs::write(dir.join(MARKER), b"Whytify data folder\n"))
             .is_ok()
 }
 
@@ -117,7 +117,7 @@ pub fn check_wipe_target(dir: &Path) -> Result<(), Refusal> {
 /// Write the marker (tests only; the app writes it through `ensure_marker`).
 #[cfg(test)]
 pub fn write_marker(dir: &Path) -> std::io::Result<()> {
-    std::fs::write(dir.join(MARKER), b"OpenWave data folder\n")
+    std::fs::write(dir.join(MARKER), b"Whytify data folder\n")
 }
 
 #[cfg(test)]
@@ -141,7 +141,7 @@ mod tests {
     }
 
     #[test]
-    fn foreign_folders_are_not_adopted_even_with_openwave_named_files() {
+    fn foreign_folders_are_not_adopted_even_with_whytify_named_files() {
         let foreign = temp();
         std::fs::write(foreign.join("holiday.jpg"), b"x").unwrap();
         assert!(!ensure_marker(&foreign, false));

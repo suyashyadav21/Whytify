@@ -1,6 +1,6 @@
 # Architecture
 
-OpenWave is one Rust crate: a Dioxus 0.7 desktop app (WebView2 window) with a small native backend.
+Whytify is one Rust crate: a Dioxus 0.7 desktop app (WebView2 window) with a small native backend.
 `docs/CORE_API.md` describes the backend API and `docs/PRIVACY.md` lists every network destination.
 
 ## Big picture
@@ -16,7 +16,7 @@ OpenWave is one Rust crate: a Dioxus 0.7 desktop app (WebView2 window) with a sm
         v                                              |
  src/store/*  (versioned JSON documents)  <------ backend::api (single entry point for the UI)
         |
- %APPDATA%\OpenWave   (OPENWAVE_DATA_DIR overrides)
+ %APPDATA%\Whytify   (WHYTIFY_DATA_DIR overrides)
 ```
 
 Audio never goes from YouTube to the web view directly. `backend::media` resolves a stream (direct

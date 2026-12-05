@@ -1,8 +1,8 @@
 {
-  "name": "openwave-tools",
+  "name": "whytify-tools",
   "private": true,
   "version": "0.1.0",
-  "description": "Build tooling for OpenWave: Tailwind CSS, bundled font and icon extraction",
+  "description": "Build tooling for Whytify: Tailwind CSS, bundled font and icon extraction",
   "scripts": {
     "css": "tailwindcss -i ./tailwind.css -o ../assets/main.css --minify",
     "css:watch": "tailwindcss -i ./tailwind.css -o ../assets/main.css --watch",

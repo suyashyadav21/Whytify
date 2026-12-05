@@ -53,7 +53,7 @@ fn http() -> Result<&'static reqwest::Client, String> {
     CLIENT
         .get_or_init(|| {
             reqwest::Client::builder()
-                .user_agent(concat!("OpenWave/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("Whytify/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(Duration::from_secs(6))
                 .timeout(Duration::from_secs(10))
                 .redirect(reqwest::redirect::Policy::none())

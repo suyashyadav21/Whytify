@@ -1,4 +1,4 @@
-/* OpenWave audio bridge: the ONE hidden <audio> element.
+/* Whytify audio bridge: the ONE hidden <audio> element.
  * Rust runs this script through document::eval; every event is sent back with dioxus.send(object).
  * Commands arrive as window.owAudio.cmd({c: "...", ...}). Nothing here polls: while paused no timer
  * runs, and "timeupdate" (browser driven, ~4 Hz) is the only periodic message while playing.

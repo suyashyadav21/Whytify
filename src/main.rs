@@ -19,10 +19,10 @@ use dioxus::desktop::{Config, WindowBuilder};
 pub(crate) const MIN_SIZE: (f64, f64) = (960.0, 640.0);
 const START_SIZE: (f64, f64) = (1200.0, 800.0);
 
-/// Debug builds only: `OPENWAVE_SIZE=960x640` for reproducible screenshots.
+/// Debug builds only: `WHYTIFY_SIZE=960x640` for reproducible screenshots.
 fn start_size() -> (f64, f64) {
     #[cfg(debug_assertions)]
-    if let Ok(v) = std::env::var("OPENWAVE_SIZE") {
+    if let Ok(v) = std::env::var("WHYTIFY_SIZE") {
         if let Some((w, h)) = v.split_once('x') {
             if let (Ok(w), Ok(h)) = (w.parse(), h.parse()) {
                 return (w, h);
@@ -55,7 +55,7 @@ fn drop_offscreen_window_state() {
 /// The app icon for the window and the taskbar (the exe icon only covers Explorer, and only in
 /// builds that embed it).
 fn window_icon() -> Option<dioxus::desktop::tao::window::Icon> {
-    const PNG: &[u8] = include_bytes!("../assets/branding/openwave-icon-512.png");
+    const PNG: &[u8] = include_bytes!("../assets/branding/whytify-icon-512.png");
     let img =
         image::load_from_memory(PNG)
             .ok()?
@@ -70,7 +70,7 @@ fn window_config() -> Config {
     drop_offscreen_window_state();
     let (width, height) = start_size();
     let window = WindowBuilder::new()
-        .with_title("OpenWave")
+        .with_title("Whytify")
         .with_decorations(false)
         // Transparent so the page can round the window corners itself (Windows 10 has no
         // rounded corners for frameless windows); see `html { clip-path }` in the stylesheet.
@@ -91,7 +91,7 @@ fn window_config() -> Config {
         .with_background_color((0, 0, 0, 0))
         .with_custom_head(app::head_html())
         .with_windows_browser_args(app::browser_args())
-        // macOS hands clicked `openwave://` links to the app as an event, not as arguments.
+        // macOS hands clicked `whytify://` links to the app as an event, not as arguments.
         .with_custom_event_handler(|event, _| {
             if let dioxus::desktop::tao::event::Event::Opened { urls } = event {
                 features::share::hand_over(
@@ -103,11 +103,11 @@ fn window_config() -> Config {
     with_debug_cdp(config)
 }
 
-/// Debug builds only: `OPENWAVE_CDP=9333` opens the WebView2 DevTools port so
+/// Debug builds only: `WHYTIFY_CDP=9333` opens the WebView2 DevTools port so
 /// a local DevTools client can drive real input and capture screenshots.
 fn with_debug_cdp(config: Config) -> Config {
     #[cfg(debug_assertions)]
-    if let Ok(port) = std::env::var("OPENWAVE_CDP") {
+    if let Ok(port) = std::env::var("WHYTIFY_CDP") {
         let args = format!("{} --remote-debugging-port={port}", app::browser_args());
         return config.with_windows_browser_args(args);
     }
@@ -122,8 +122,8 @@ fn main() {
         std::process::exit(1);
     }
     // Mark the folder as ours before anything else is created in it (the wipe checks this).
-    store::datadir::ensure_marker(&dir, std::env::var_os("OPENWAVE_DATA_DIR").is_none());
-    // A clicked share link (`openwave://s/<id>`) is picked up by the window, this one or the running one.
+    store::datadir::ensure_marker(&dir, std::env::var_os("WHYTIFY_DATA_DIR").is_none());
+    // A clicked share link (`whytify://s/<id>`) is picked up by the window, this one or the running one.
     features::share::hand_over(&dir, std::env::args().skip(1));
     // Two instances must never write the same files. Held until the process exits.
     let _instance = match startup::try_lock(&dir) {

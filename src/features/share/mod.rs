@@ -1,6 +1,6 @@
 //! Share links (and the hand-over of listen-together invites). `share(...)` from any menu opens [`ShareDialog`], which stores the list on the
 //! share relays and copies the short link. Opening a link (clicked in a browser or chat, or a
-//! second launch with `openwave://s/<id>`) arrives through [`LinkInbox`]: one song plays, a list
+//! second launch with `whytify://s/<id>`) arrives through [`LinkInbox`]: one song plays, a list
 //! opens the import dialog on its preview.
 
 mod dialog;
@@ -95,7 +95,7 @@ pub fn LinkInbox() -> Element {
         loop {
             if let Ok(text) = std::fs::read_to_string(&path) {
                 let _ = std::fs::remove_file(&path);
-                // An invite (`openwave://j/...`) joins a session; anything else is a share.
+                // An invite (`whytify://j/...`) joins a session; anything else is a share.
                 if let (false, Some((id, start))) = (
                     crate::features::listen::open_invite(&text),
                     parse_open(&text),

@@ -1,4 +1,4 @@
-//! OpenWave UI kit. Everything here is token-driven (see `tools/tailwind.css`), keyboard
+//! Whytify UI kit. Everything here is token-driven (see `tools/tailwind.css`), keyboard
 //! operable, has a visible `:focus-visible` ring and exposes proper ARIA.
 //!
 //! Import what you need with `use crate::ui::*;` (or from the submodule paths below).

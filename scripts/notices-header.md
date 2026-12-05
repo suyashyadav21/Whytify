@@ -1,6 +1,6 @@
 # Third-party notices
 
-OpenWave itself is licensed under **MIT OR Apache-2.0** (see `LICENSE-MIT` and `LICENSE-APACHE`).
+Whytify itself is licensed under **MIT OR Apache-2.0** (see `LICENSE-MIT` and `LICENSE-APACHE`).
 It is built from the third-party components listed below. Each is used under its own license, and the
 texts or pointers required by those licenses are reproduced here. This file is shipped in the portable
 zip and the installer, and is regenerated with `node scripts/gen-notices.mjs` (see `docs/RELEASING.md`).
@@ -15,9 +15,9 @@ zip and the installer, and is regenerated with `node scripts/gen-notices.mjs` (s
 | flag-icons (`flag-icons` 7.6.0) | 7.6.0 | MIT | Language menu flags: `assets/flags/*.svg`, embedded at compile time; license text in `licenses/flag-icons-MIT.txt` |
 | Tailwind CSS | 4.x | MIT | Build-time only: compiles `tools/tailwind.css` into `assets/main.css`. The generated CSS keeps Tailwind's license banner. |
 | Signalsmith Stretch (`signalsmith-stretch` 1.3.2, JS/WASM build) | 1.3.2 | MIT | Pitch shifting for the sound effects: `assets/fx_stretch.js` (vendored unmodified, wrapped in a function), run in an AudioWorklet |
-| yt-dlp | latest official release | Unlicense (public domain dedication) | **Not distributed in this repository or in OpenWave's release files.** If you agree, OpenWave downloads the official release from github.com/yt-dlp/yt-dlp at runtime (verified against the published SHA2-256SUMS) and runs it as a separate program. |
+| yt-dlp | latest official release | Unlicense (public domain dedication) | **Not distributed in this repository or in Whytify's release files.** If you agree, Whytify downloads the official release from github.com/yt-dlp/yt-dlp at runtime (verified against the published SHA2-256SUMS) and runs it as a separate program. |
 | Microsoft Edge WebView2 Runtime | Evergreen | Microsoft Software License Terms | **Not distributed.** Already present on Windows 11 and current Windows 10; the installer links to Microsoft's bootstrapper if it is missing. |
-| OpenWave mark and icon | n/a | MIT OR Apache-2.0 (original work of the project owner) | `assets/branding/` |
+| Whytify mark and icon | n/a | MIT OR Apache-2.0 (original work of the project owner) | `assets/branding/` |
 
 The Rust crates linked into the Windows build (including `souvlaki` (MIT), `arboard`, `sys-locale`,
 `sha2`, `rfd`, `ytmapi-rs` (MIT), `reqwest`, `axum`, `tokio`, `serde`, Dioxus and `option-ext` (MPL-2.0))
@@ -25,11 +25,11 @@ are listed in the table further down with their versions, SPDX license identifie
 
 ## MPL-2.0 component
 
-`option-ext` 0.2.0 is licensed under the Mozilla Public License 2.0. OpenWave uses it **unmodified**,
+`option-ext` 0.2.0 is licensed under the Mozilla Public License 2.0. Whytify uses it **unmodified**,
 as a normal compiled dependency (pulled in by the `directories` crate). Its source code is available at
 https://github.com/soc/option-ext and https://crates.io/crates/option-ext/0.2.0. The full MPL-2.0 text
 is reproduced in the license texts below. MPL-2.0 applies only to that crate's files; it does not
-change the license of OpenWave's own code.
+change the license of Whytify's own code.
 
 ## Inter font (SIL Open Font License 1.1)
 
@@ -129,7 +129,7 @@ SOFTWARE.
 
 ## yt-dlp (Unlicense), downloaded by the user at runtime
 
-yt-dlp is released into the public domain under the Unlicense (https://unlicense.org). OpenWave does not
+yt-dlp is released into the public domain under the Unlicense (https://unlicense.org). Whytify does not
 bundle it. Upstream: https://github.com/yt-dlp/yt-dlp . Some of the files in yt-dlp's own release binary
 carry other licenses; they are covered by the notices shipped by the yt-dlp project.
 

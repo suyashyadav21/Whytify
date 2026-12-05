@@ -1,11 +1,11 @@
-//! The OpenWave emblem (the wave of the app icon) for use inside the app. The PNG is an alpha
+//! The Whytify emblem for use inside the app. The PNG is an alpha
 //! mask, so the mark takes `currentColor` (accent in the top strip, on-accent in a chip).
 
 use std::sync::OnceLock;
 
 use dioxus::prelude::*;
 
-const EMBLEM_PNG: &[u8] = include_bytes!("../../assets/branding/openwave-emblem.png");
+const EMBLEM_PNG: &[u8] = include_bytes!("../../assets/branding/whytify-emblem.png");
 /// Width / height of the emblem picture.
 const ASPECT: f64 = 285.0 / 128.0;
 

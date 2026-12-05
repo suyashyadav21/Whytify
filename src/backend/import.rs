@@ -25,7 +25,7 @@ pub(crate) const MAX_TEXT_CHARS: usize = 200;
 pub enum Source {
     Spotify(String),
     Youtube(String),
-    /// An OpenWave share link (`share::BASE_URL`); holds the share id.
+    /// A Whytify share link (`share::SCHEME`); holds the share id.
     Shared(String),
     /// An Apple Music album or playlist.
     Apple(apple::AppleLink),
@@ -109,7 +109,7 @@ pub fn youtube_video_id(input: &str) -> Option<String> {
 /// Music album or playlist.
 pub fn parse_source(input: &str) -> Option<Source> {
     let input = input.trim();
-    if input.contains("openwave") {
+    if input.starts_with(super::share::SCHEME) {
         return super::share::parse_link(input).map(Source::Shared);
     }
     if let Some(id) = input.strip_prefix("spotify:playlist:") {

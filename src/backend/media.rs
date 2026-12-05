@@ -41,9 +41,9 @@ const MAX_MEMOS: usize = 64;
 const MAX_PREFETCH: usize = 4;
 const MAX_TICKETS: usize = 48;
 
-/// Debug builds only: `OPENWAVE_PERF_LOG=1` prints how each lookup was resolved and how long it took.
+/// Debug builds only: `WHYTIFY_PERF_LOG=1` prints how each lookup was resolved and how long it took.
 fn perf_log(key: &str, started: Instant, outcome: Result<&str, &str>) {
-    if cfg!(debug_assertions) && std::env::var_os("OPENWAVE_PERF_LOG").is_some() {
+    if cfg!(debug_assertions) && std::env::var_os("WHYTIFY_PERF_LOG").is_some() {
         eprintln!(
             "PERF resolve {key} {outcome:?} {}ms",
             started.elapsed().as_millis()

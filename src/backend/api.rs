@@ -33,15 +33,15 @@ struct Backend {
 
 static BACKEND: OnceLock<Backend> = OnceLock::new();
 
-/// Per-user data directory (`%APPDATA%\OpenWave` on Windows, `OPENWAVE_DATA_DIR` overrides).
+/// Per-user data directory (`%APPDATA%\Whytify` on Windows, `WHYTIFY_DATA_DIR` overrides).
 pub fn data_dir() -> PathBuf {
-    if let Some(p) = std::env::var_os("OPENWAVE_DATA_DIR") {
+    if let Some(p) = std::env::var_os("WHYTIFY_DATA_DIR") {
         return PathBuf::from(p);
     }
-    // `%APPDATA%\OpenWave` (roaming app data), the folder the docs and the uninstaller name.
+    // `%APPDATA%\Whytify` (roaming app data), the folder the docs and the uninstaller name.
     directories::BaseDirs::new()
-        .map(|d| d.data_dir().join("OpenWave"))
-        .unwrap_or_else(|| std::env::temp_dir().join("OpenWave"))
+        .map(|d| d.data_dir().join("Whytify"))
+        .unwrap_or_else(|| std::env::temp_dir().join("Whytify"))
 }
 
 fn internal(e: impl std::fmt::Display) -> ApiError {
@@ -543,20 +543,6 @@ pub async fn import_prepare(source: &Source) -> Result<PreparedImport, ImportErr
             _ => ImportError::ShareGone,
         })?),
     }
-}
-
-/// The newest OpenWave release on GitHub (`None` when it cannot be read).
-pub async fn update_latest() -> Option<String> {
-    run(super::update::latest()).await.ok()?.ok()
-}
-
-/// Download and verify the installer of `version` (installed Windows build only).
-pub async fn update_download(version: String) -> Option<PathBuf> {
-    let dir = data_dir().join(super::update::DIR);
-    run(async move { super::update::download(&version, &dir).await })
-        .await
-        .ok()?
-        .ok()
 }
 
 /// Store a playlist (or one song, `single`) on the share relays and return its short link.

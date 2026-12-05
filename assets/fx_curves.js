@@ -1,4 +1,4 @@
-/* OpenWave effect math that needs no Web Audio: distortion curve, loudness levelling and the
+/* Whytify effect math that needs no Web Audio: distortion curve, loudness levelling and the
  * equalizer layout. Pure, so tests/js/fx_curves.test.mjs can check it under Node.
  */
 (function (root, factory) {

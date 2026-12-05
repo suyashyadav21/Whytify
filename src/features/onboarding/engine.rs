@@ -18,7 +18,7 @@ pub enum Engine {
     Checking,
     Ready {
         version: String,
-        /// True when OpenWave downloaded it (as opposed to one found on PATH).
+        /// True when Whytify downloaded it (as opposed to one found on PATH).
         managed: bool,
     },
     Missing,

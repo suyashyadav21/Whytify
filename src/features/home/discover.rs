@@ -36,10 +36,10 @@ pub fn region() -> Region {
     }
 }
 
-/// Debug builds only: `OPENWAVE_LOCALE=ja-JP` stands in for the OS locale (to check other regions).
+/// Debug builds only: `WHYTIFY_LOCALE=ja-JP` stands in for the OS locale (to check other regions).
 fn os_locale() -> Option<String> {
     #[cfg(debug_assertions)]
-    if let Ok(l) = std::env::var("OPENWAVE_LOCALE") {
+    if let Ok(l) = std::env::var("WHYTIFY_LOCALE") {
         return Some(l);
     }
     sys_locale::get_locale()

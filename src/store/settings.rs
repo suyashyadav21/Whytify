@@ -5,15 +5,17 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 /// Accent colour presets. The UI maps each id to concrete colours.
-pub const ACCENT_IDS: [&str; 6] = ["teal", "blue", "violet", "pink", "orange", "green"];
-pub const DEFAULT_ACCENT: &str = "teal";
+pub const ACCENT_IDS: [&str; 7] = [
+    "indigo", "teal", "blue", "violet", "pink", "orange", "green",
+];
+pub const DEFAULT_ACCENT: &str = "indigo";
 pub const CACHE_LIMIT_RANGE_MB: (u64, u64) = (64, 4096);
 pub const DEFAULT_CACHE_LIMIT_MB: u64 = 512;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LanguagePref {
-    /// Follow the operating system (its language when OpenWave has it, otherwise English).
+    /// Follow the operating system (its language when Whytify has it, otherwise English).
     #[default]
     System,
     Tr,
@@ -241,10 +243,10 @@ pub struct Settings {
     /// Show the current song as "Listening to" in Discord (opt-in; talks only to local Discord).
     #[serde(deserialize_with = "lenient")]
     pub discord_enabled: bool,
-    /// Look for a new version on GitHub (and install it on the installed Windows build).
-    #[serde(deserialize_with = "lenient_true")]
-    pub auto_update: bool,
-    /// Closing the window keeps OpenWave playing in the system tray.
+    /// User-provided Discord Application ID (empty = Discord presence disabled).
+    #[serde(default, deserialize_with = "lenient")]
+    pub discord_app_id: String,
+    /// Closing the window keeps Whytify playing in the system tray.
     #[serde(deserialize_with = "lenient")]
     pub close_to_tray: bool,
     /// The user's own stylesheet, applied after the app's.
@@ -283,7 +285,7 @@ impl Default for Settings {
             fx_level: false,
             fx_fade: 0,
             discord_enabled: false,
-            auto_update: yes(),
+            discord_app_id: String::new(),
             close_to_tray: false,
             user_css: String::new(),
             custom: Customization::default(),
@@ -316,7 +318,7 @@ pub enum SettingsChange {
     FxLevel(bool),
     FxFade(u8),
     DiscordEnabled(bool),
-    AutoUpdate(bool),
+    DiscordAppId(String),
     CloseToTray(bool),
     UserCss(String),
     Custom(Customization),
@@ -349,7 +351,9 @@ impl Settings {
             SettingsChange::FxLevel(v) => next.fx_level = v,
             SettingsChange::FxFade(v) => next.fx_fade = v,
             SettingsChange::DiscordEnabled(v) => next.discord_enabled = v,
-            SettingsChange::AutoUpdate(v) => next.auto_update = v,
+            SettingsChange::DiscordAppId(v) => {
+                next.discord_app_id = v.trim().chars().take(64).collect();
+            }
             SettingsChange::CloseToTray(v) => next.close_to_tray = v,
             SettingsChange::UserCss(v) => next.user_css = v,
             SettingsChange::Custom(v) => next.custom = v,
@@ -466,7 +470,17 @@ mod tests {
         assert!(s.autoplay_similar && s.resume_queue && s.pause_on_device_change);
         assert!(!s.lyrics_enabled, "lyrics are opt-in");
         assert!(!s.onboarding_done && !s.low_power);
+        assert!(!s.discord_enabled && s.discord_app_id.is_empty());
         assert_eq!(s.cache_limit_mb, 512);
+        let serialized = serde_json::to_string(&s).unwrap();
+        assert!(!serialized.contains("auto_update"));
+    }
+
+    #[test]
+    fn older_settings_without_discord_app_id_load_cleanly() {
+        let s: Settings = serde_json::from_str(r#"{"version":1,"discord_enabled":true}"#).unwrap();
+        assert!(s.discord_enabled);
+        assert!(s.discord_app_id.is_empty());
     }
 
     #[test]
@@ -503,7 +517,7 @@ mod tests {
     #[test]
     fn apply_normalizes_accent() {
         let s = Settings::default().apply(SettingsChange::Accent("hotpink".into()));
-        assert_eq!(s.accent.as_str(), "teal");
+        assert_eq!(s.accent.as_str(), "indigo");
         assert_eq!(
             s.apply(SettingsChange::Accent("violet".into())).accent,
             "violet"
@@ -553,7 +567,7 @@ mod tests {
         assert_eq!(s.language, LanguagePref::System);
         assert!(s.autoplay_similar);
         assert_eq!(s.cache_limit_mb, 512);
-        assert_eq!(s.accent, "teal");
+        assert_eq!(s.accent, "indigo");
         assert!(s.low_power, "valid fields survive");
         assert!(store.report().recovered_from.is_none());
     }

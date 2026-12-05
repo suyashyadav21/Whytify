@@ -88,7 +88,7 @@ for (const p of pkgs) {
 }
 lines.push("", "### License texts", "",
   "Each text below is reproduced exactly as shipped in the crate(s) listed under it. Where a crate is offered under",
-  "`A OR B`, OpenWave elects the permissive terms of either option; all option texts that the crate ships are included.", "");
+  "`A OR B`, Whytify elects the permissive terms of either option; all option texts that the crate ships are included.", "");
 let i = 0;
 for (const g of [...groups.values()].sort((a, b) => b.crates.size - a.crates.size)) {
   i += 1;

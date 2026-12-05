@@ -114,7 +114,7 @@ pub(crate) fn code_from(query: &HashMap<String, String>, state: &str) -> Result<
 
 fn http() -> Result<reqwest::Client, AuthError> {
     reqwest::Client::builder()
-        .user_agent(concat!("OpenWave/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Whytify/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -134,7 +134,7 @@ async fn wait_for_code(
             let (tx, state) = (tx.clone(), state.clone());
             async move {
                 let _ = tx.try_send(code_from(&q, &state));
-                Html("<!doctype html><meta charset=utf-8><title>OpenWave</title><p>OpenWave: ✓</p>")
+                Html("<!doctype html><meta charset=utf-8><title>Whytify</title><p>Whytify: ✓</p>")
             }
         }),
     );

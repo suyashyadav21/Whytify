@@ -14,7 +14,7 @@ fn http() -> Result<&'static reqwest::Client, LyricsError> {
     CLIENT
         .get_or_init(|| {
             reqwest::Client::builder()
-                .user_agent(concat!("OpenWave/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("Whytify/", env!("CARGO_PKG_VERSION")))
                 // Google answers this endpoint's HTTP/2 clients with "429 Sorry" pages.
                 .http1_only()
                 .timeout(Duration::from_secs(10))

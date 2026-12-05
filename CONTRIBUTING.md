@@ -1,11 +1,11 @@
-# Contributing to OpenWave
+# Contributing to Whytify
 
-Thanks for helping. OpenWave is a small project; clear, focused pull requests are the best gift.
+Thanks for helping. Whytify is a small project; clear, focused pull requests are the best gift.
 By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Clean-room provenance rule (important)
 
-OpenWave is a clean-room project published under **MIT OR Apache-2.0**. To keep it that way:
+Whytify is a clean-room project published under **MIT OR Apache-2.0**. To keep it that way:
 
 - **Do not copy code, text, strings, icons or assets from other applications** unless their license is
   compatible and you record it (see below). In particular never copy from GPL, AGPL, LGPL, PolyForm,
@@ -20,7 +20,7 @@ OpenWave is a clean-room project published under **MIT OR Apache-2.0**. To keep 
 
 ## Your contribution is dual-licensed
 
-Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in OpenWave
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in Whytify
 by you, as defined in the Apache-2.0 license, shall be dual licensed under MIT OR Apache-2.0, without any
 additional terms or conditions.
 

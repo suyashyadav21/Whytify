@@ -1,6 +1,6 @@
 # Core API (non-UI)
 
-Quick reference for UI code. Everything below is in the single `openwave` crate. Read the doc
+Quick reference for UI code. Everything below is in the single `whytify` crate. Read the doc
 comments in the source for details.
 
 ## Conventions

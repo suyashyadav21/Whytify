@@ -119,7 +119,7 @@ pub(crate) fn decode<T: Versioned>(
 fn quarantine(dir: &Path, file: &str, dropped: &[Value], report: &mut LoadReport) {
     report.quarantined = dropped.len();
     eprintln!(
-        "OpenWave: {} unreadable item(s) in {file} set aside",
+        "Whytify: {} unreadable item(s) in {file} set aside",
         dropped.len()
     );
     let name = format!("{file}.quarantine-{}.json", persist::stamp());
@@ -138,7 +138,7 @@ pub fn load<T: Versioned>(dir: &Path) -> (T, LoadReport) {
         Read::Missing => T::default().sanitize(),
         Read::Unreadable { error } => {
             eprintln!(
-                "OpenWave: {} cannot be read ({error}); keeping it untouched",
+                "Whytify: {} cannot be read ({error}); keeping it untouched",
                 T::FILE
             );
             report.read_only = true;

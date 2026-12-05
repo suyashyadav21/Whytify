@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use super::versioned::{decode, encode, LoadReport};
 use super::{Library, Settings};
 
-pub const FORMAT: &str = "openwave-backup";
+pub const FORMAT: &str = "whytify-backup";
 const VERSION: u64 = 1;
 /// Larger files are not backups of this app (a big library is a few MB).
 pub const MAX_BYTES: u64 = 64 * 1024 * 1024;

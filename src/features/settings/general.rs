@@ -60,12 +60,21 @@ pub fn parse_theme(v: &str) -> ThemePref {
 /// accent of the app still comes from CSS; these only paint the chips and the live preview.
 fn swatch(id: &str) -> (&'static str, &'static str) {
     match id {
+        "teal" => ("#2dd4bf", "#8a7cff"),
         "blue" => ("#5aa2ff", "#a08bff"),
         "violet" => ("#a78bfa", "#f28ad8"),
         "pink" => ("#fb7185", "#ffa15c"),
         "orange" => ("#fb923c", "#ffd25a"),
         "green" => ("#4ade80", "#2dd4bf"),
-        _ => ("#2dd4bf", "#8a7cff"),
+        _ => ("#6366f1", "#8b5cf6"),
+    }
+}
+
+fn accent_name(id: &str) -> String {
+    if id == "indigo" {
+        "Indigo".to_string()
+    } else {
+        t(&format!("settings.general.accent.{id}"))
     }
 }
 
@@ -74,7 +83,7 @@ fn swatch(id: &str) -> (&'static str, &'static str) {
 #[component]
 fn AccentPreview(id: String) -> Element {
     let (a, b) = swatch(&id);
-    let name = t(&format!("settings.general.accent.{id}"));
+    let name = accent_name(&id);
     rsx! {
         div {
             class: "flex items-center gap-4 rounded-lg border border-line bg-surface px-4 py-3",
@@ -113,7 +122,7 @@ pub(super) fn AccentPicker(current: String, on_change: EventHandler<String>) -> 
                 for id in ids {
                     {
                         let selected = id == current;
-                        let name = t(&format!("settings.general.accent.{id}"));
+                        let name = accent_name(&id);
                         let pick = id.clone();
                         let (a, b) = swatch(&id);
                         let ring = if selected {
@@ -189,11 +198,6 @@ pub fn General(settings: Arc<Settings>, on_change: EventHandler<SettingsChange>)
             }
         }
         Card { class: "mt-5",
-            ToggleRow {
-                label: t("settings.general.auto_update"),
-                checked: settings.auto_update,
-                on_change: move |v| on_change.call(SettingsChange::AutoUpdate(v)),
-            }
             ToggleRow {
                 label: t("settings.general.close_to_tray"),
                 checked: settings.close_to_tray,

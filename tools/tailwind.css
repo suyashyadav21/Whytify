@@ -1,12 +1,12 @@
 /*
- * OpenWave design tokens + Tailwind v4 entry.
+ * Whytify design tokens + Tailwind v4 entry.
  * Translucent panels over the blurred-cover backdrop; the accent stays one solid colour.
  * Build: `npm run css` (writes ../assets/main.css, committed).
  *
  * Theme model
  *   - Raw tokens are CSS variables named --ow-*. Dark is the base; "frost" (light) applies for
  *     html[data-theme="light"] or, when the user follows the system, prefers-color-scheme: light.
- *   - Accent presets html[data-accent=...] are the "no cover" palette (teal -> violet default).
+ *   - Accent presets html[data-accent=...] are the "no cover" palette (indigo default).
  *   - The theme engine (src/theme) sets --ow-accent, --ow-accent-2, --ow-on-accent, --ow-at-d,
  *     --ow-at-l, --ow-sa-d, --ow-sa-l inline on <html> while a cover is known; they are registered
  *     with @property so they crossfade over 700ms. data-cover marks that state.
@@ -16,11 +16,11 @@
 @source "../src";
 
 /* ---------- animatable ambient properties ---------- */
-@property --ow-accent { syntax: "<color>"; inherits: true; initial-value: #2dd4bf; }
-@property --ow-accent-2 { syntax: "<color>"; inherits: true; initial-value: #8a7cff; }
-@property --ow-on-accent { syntax: "<color>"; inherits: true; initial-value: #0c0a12; }
-@property --ow-at-d { syntax: "<color>"; inherits: true; initial-value: #2dd4bf; }
-@property --ow-at-l { syntax: "<color>"; inherits: true; initial-value: #0a6f62; }
+@property --ow-accent { syntax: "<color>"; inherits: true; initial-value: #6366f1; }
+@property --ow-accent-2 { syntax: "<color>"; inherits: true; initial-value: #8b5cf6; }
+@property --ow-on-accent { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --ow-at-d { syntax: "<color>"; inherits: true; initial-value: #818cf8; }
+@property --ow-at-l { syntax: "<color>"; inherits: true; initial-value: #4338ca; }
 @property --ow-sa-d { syntax: "<number>"; inherits: true; initial-value: 0.6; }
 @property --ow-sa-l { syntax: "<number>"; inherits: true; initial-value: 0.62; }
 
@@ -165,12 +165,13 @@
    One accent. --ow-accent-2 is still set by the theme engine, but nothing in the UI draws a
    two-stop gradient any more. */
 :root {
-  --ow-accent: #35d0b0;
-  --ow-accent-2: #35d0b0;
-  --ow-on-accent: #08130f;
-  --ow-at-d: #4fdcbf;
-  --ow-at-l: #0a6e5f;
+  --ow-accent: #6366f1;
+  --ow-accent-2: #8b5cf6;
+  --ow-on-accent: #ffffff;
+  --ow-at-d: #818cf8;
+  --ow-at-l: #4338ca;
 }
+:root[data-accent="teal"] { --ow-accent: #35d0b0; --ow-on-accent: #08130f; --ow-at-d: #4fdcbf; --ow-at-l: #0a6e5f; }
 :root[data-accent="blue"] { --ow-accent: #5aa2ff; --ow-at-d: #7db3ff; --ow-at-l: #1d4ed8; }
 :root[data-accent="violet"] { --ow-accent: #a78bfa; --ow-at-d: #b7a0fb; --ow-at-l: #5b3fd0; }
 :root[data-accent="rose"] { --ow-accent: #fb7185; --ow-at-d: #fd8c9c; --ow-at-l: #be123c; }

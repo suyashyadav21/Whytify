@@ -1,5 +1,5 @@
 //! Listen together: a host shares what plays through the same public Nostr relays as share links,
-//! and guests follow. No OpenWave server: messages are *ephemeral* events (NIP-16 kinds
+//! and guests follow. No central server: messages are *ephemeral* events (NIP-16 kinds
 //! 20000-29999), which relays pass on to whoever is subscribed and never store.
 //!
 //! The room code is a hash of the host's session public key, so a guest accepts playback state
@@ -21,9 +21,7 @@ use crate::model::Track;
 
 pub use k256::schnorr::SigningKey;
 
-/// The page that opens a session invite. Distinct from share links (`#<10 chars>`).
-pub const LINK_PREFIX: &str = "https://openwave.pages.dev/#j/";
-pub const SCHEME: &str = "openwave://j/";
+pub const SCHEME: &str = "whytify://j/";
 /// Ephemeral: relays forward it and never keep it.
 const KIND: u64 = 21078;
 const CODE_LEN: usize = 10;
@@ -70,17 +68,13 @@ pub fn new_key() -> Result<SigningKey, ShareError> {
 }
 
 pub fn link(code: &str) -> String {
-    format!("{LINK_PREFIX}{code}")
+    format!("{SCHEME}{code}")
 }
 
-/// The code in an invite link: `https://openwave.pages.dev/#j/<code>` (scheme optional) or
-/// `openwave://j/<code>`.
+/// The code in an invite link: `whytify://j/<code>`.
 pub fn parse_join(input: &str) -> Option<String> {
     let s = input.trim().trim_end_matches('/');
-    let code = s
-        .strip_prefix(SCHEME)
-        .or_else(|| s.strip_prefix(LINK_PREFIX))
-        .or_else(|| s.strip_prefix(&LINK_PREFIX["https://".len()..]))?;
+    let code = s.strip_prefix(SCHEME)?;
     valid_code(code).then(|| code.to_owned())
 }
 
@@ -96,7 +90,7 @@ fn valid_code(code: &str) -> bool {
 
 /// The relay tag of a room. Hashed so the code itself never appears on the relays.
 fn topic(code: &str) -> String {
-    format!("owlt:{}", id_of(&format!("room:{code}")))
+    format!("wtlt:{}", id_of(&format!("room:{code}")))
 }
 
 fn now_secs() -> u64 {

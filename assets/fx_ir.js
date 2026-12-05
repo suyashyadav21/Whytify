@@ -1,4 +1,4 @@
-/* OpenWave reverb impulse responses, generated procedurally (no sample files).
+/* Whytify reverb impulse responses, generated procedurally (no sample files).
  * Deterministic: the same preset and sample rate always give the same samples (seeded PRNG), so the
  * result is testable (tests/js/fx_ir.test.mjs). Memory-light: one preset at a time is built, on demand.
  *

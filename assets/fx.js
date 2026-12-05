@@ -1,4 +1,4 @@
-/* OpenWave sound effects: speed, pitch, reverb and bass boost for the ONE hidden <audio> element.
+/* Whytify sound effects: speed, pitch, reverb and bass boost for the ONE hidden <audio> element.
  *
  * Runs in the same eval as audio.js (it shares `dioxus.send` through window.owAudio) after fx_ir.js and
  * fx_stretch.js. Rust drives it with window.owAudio.cmd({c: 'fx', ...}); the state mirrors

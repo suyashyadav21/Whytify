@@ -198,7 +198,7 @@ fn mark_live() {
     }
 }
 
-/// An invite link clicked outside the app (`openwave://j/<code>`).
+/// An invite link clicked outside the app (`whytify://j/<code>`).
 pub fn open_invite(input: &str) -> bool {
     match listen::parse_join(input) {
         Some(code) => {

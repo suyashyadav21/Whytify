@@ -51,7 +51,7 @@ pub fn managed_dir() -> PathBuf {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// The copy OpenWave downloaded.
+    /// The copy Whytify downloaded.
     DataDir,
     /// Found on the system `PATH`.
     Path,
@@ -252,7 +252,7 @@ pub(crate) fn client(follow: bool) -> Result<reqwest::Client, YtDlpError> {
         reqwest::redirect::Policy::none()
     };
     reqwest::Client::builder()
-        .user_agent(concat!("OpenWave/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Whytify/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(30))
         .redirect(policy)

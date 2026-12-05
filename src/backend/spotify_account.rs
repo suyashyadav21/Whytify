@@ -26,7 +26,7 @@ pub enum Pick {
 
 fn http() -> Result<reqwest::Client, ImportError> {
     reqwest::Client::builder()
-        .user_agent(concat!("OpenWave/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Whytify/", env!("CARGO_PKG_VERSION")))
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
         .build()

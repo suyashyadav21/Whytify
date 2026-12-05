@@ -70,7 +70,6 @@ fn TopBar() -> Element {
                 },
             }
             DragRegion { class: "h-full min-w-6 flex-1" }
-            crate::features::update::UpdateButton {}
             WindowControls {}
         }
     }
@@ -119,7 +118,6 @@ pub fn Shell() -> Element {
             crate::features::share::ShareDialog {}
             crate::features::share::LinkInbox {}
             crate::features::listen::ListenDialog {}
-            crate::features::update::UpdateWatcher {}
             super::window::TrayHost {}
             super::palette::CommandPalette {}
         }

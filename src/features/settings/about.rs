@@ -1,5 +1,4 @@
-//! Hakkında: version, audio engine (yt-dlp) status and update check, licences, repository.
-
+/// Version and audio engine (yt-dlp) status.
 use dioxus::prelude::*;
 
 use super::rows::{Card, Row, SectionTitle};
@@ -9,17 +8,8 @@ use crate::features::onboarding::engine::{self, percent, Engine, ENGINE};
 use crate::i18n::{t, t_args};
 use crate::ui::{Button, ButtonVariant, ProgressBar, Spinner};
 
-/// Placeholder until the owner publishes the repository (nothing is pushed without their go-ahead).
-pub const REPO_URL: &str = "https://github.com/bebeyat/openwave";
-pub const NOTICES_URL: &str =
-    "https://github.com/bebeyat/openwave/blob/main/THIRD_PARTY_NOTICES.md";
-
 pub fn app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
-}
-
-fn open_link(url: &str) {
-    let _ = open::that(url);
 }
 
 #[derive(Clone, PartialEq)]
@@ -146,26 +136,10 @@ pub fn About() -> Element {
     rsx! {
         SectionTitle { title: t("settings.section.about"), intro: t("settings.about.tagline"), icon: "info" }
         Card {
-            Row { label: "OpenWave", help: t_args("settings.about.version", &[("version", app_version())]),
-                div { class: "flex flex-wrap items-center justify-end gap-3",
-                    crate::features::update::UpdateControls {}
-                    Button {
-                        variant: ButtonVariant::Secondary,
-                        icon: "external-link",
-                        onclick: move |_| open_link(REPO_URL),
-                        {t("settings.about.github")}
-                    }
-                }
+            Row { label: "Whytify", help: t_args("settings.about.version", &[("version", app_version())]),
+                span { class: "text-sm text-muted", {t("settings.about.tagline")} }
             }
             EngineRow {}
-            Row { label: t("settings.about.licenses"), help: t("settings.about.licenses.help"),
-                Button {
-                    variant: ButtonVariant::Secondary,
-                    icon: "external-link",
-                    onclick: move |_| open_link(NOTICES_URL),
-                    {t("settings.about.licenses.button")}
-                }
-            }
         }
         p { class: "mt-4 text-sm text-muted", {t("settings.about.tos_note")} }
     }
@@ -179,10 +153,5 @@ mod tests {
     fn version_comes_from_cargo() {
         assert_eq!(app_version(), env!("CARGO_PKG_VERSION"));
         assert!(!app_version().is_empty());
-    }
-
-    #[test]
-    fn links_are_https() {
-        assert!(REPO_URL.starts_with("https://") && NOTICES_URL.starts_with(REPO_URL));
     }
 }

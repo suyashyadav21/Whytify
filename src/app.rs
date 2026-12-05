@@ -62,37 +62,37 @@ pub fn head_html() -> String {
     )
 }
 
-/// Debug builds only: `OPENWAVE_START=/library/playlists`, `OPENWAVE_THEME=dark|light`,
-/// `OPENWAVE_ACCENT=blue`, `OPENWAVE_LOW_POWER=1` make screenshots reproducible.
+/// Debug builds only: `WHYTIFY_START=/library/playlists`, `WHYTIFY_THEME=dark|light`,
+/// `WHYTIFY_ACCENT=indigo`, `WHYTIFY_LOW_POWER=1` make screenshots reproducible.
 #[cfg(debug_assertions)]
 fn apply_debug_env() {
     use crate::ui::{Accent, Theme, ACCENT, LOW_POWER, THEME};
-    if let Ok(v) = std::env::var("OPENWAVE_THEME") {
+    if let Ok(v) = std::env::var("WHYTIFY_THEME") {
         *THEME.write() = Theme::parse(&v);
     }
-    if let Ok(v) = std::env::var("OPENWAVE_ACCENT") {
+    if let Ok(v) = std::env::var("WHYTIFY_ACCENT") {
         *ACCENT.write() = Accent::parse(&v);
     }
-    if std::env::var("OPENWAVE_LOW_POWER").is_ok() {
+    if std::env::var("WHYTIFY_LOW_POWER").is_ok() {
         *LOW_POWER.write() = true;
     }
 }
 
-/// Debug builds only: start the router at `OPENWAVE_START`.
+/// Debug builds only: start the router at `WHYTIFY_START`.
 #[cfg(debug_assertions)]
 fn provide_debug_start() {
     use dioxus::history::{History, MemoryHistory};
     use std::rc::Rc;
-    if let Ok(path) = std::env::var("OPENWAVE_START") {
+    if let Ok(path) = std::env::var("WHYTIFY_START") {
         use_context_provider(|| Rc::new(MemoryHistory::with_initial_path(path)) as Rc<dyn History>);
     }
 }
 
-/// Debug builds only: `OPENWAVE_SCROLL=700` scrolls the content area after start.
+/// Debug builds only: `WHYTIFY_SCROLL=700` scrolls the content area after start.
 #[cfg(debug_assertions)]
 fn debug_scroll() {
     use_future(|| async {
-        if let Ok(px) = std::env::var("OPENWAVE_SCROLL") {
+        if let Ok(px) = std::env::var("WHYTIFY_SCROLL") {
             tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
             document::eval(&format!(
                 "document.getElementById('ow-main').scrollTop={px}"

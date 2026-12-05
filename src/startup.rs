@@ -64,12 +64,12 @@ pub fn webview2_installed() -> bool {
 /// Tell the user the runtime is missing and offer the official download page.
 pub fn report_missing_webview2() {
     let text = pick(
-        "OpenWave çalışmak için Microsoft WebView2 çalışma zamanına ihtiyaç duyar, ama bu bilgisayarda bulunamadı.\n\nİndirme sayfası:\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\nSayfayı şimdi açmak ister misiniz?",
-        "OpenWave needs the Microsoft WebView2 runtime, but it was not found on this computer.\n\nDownload page:\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\nOpen the page now?",
+        "Whytify çalışmak için Microsoft WebView2 çalışma zamanına ihtiyaç duyar, ama bu bilgisayarda bulunamadı.\n\nİndirme sayfası:\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\nSayfayı şimdi açmak ister misiniz?",
+        "Whytify needs the Microsoft WebView2 runtime, but it was not found on this computer.\n\nDownload page:\nhttps://developer.microsoft.com/microsoft-edge/webview2/\n\nOpen the page now?",
     );
     let answer = rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
-        .set_title(pick("OpenWave başlatılamadı", "OpenWave could not start"))
+        .set_title(pick("Whytify başlatılamadı", "Whytify could not start"))
         .set_description(text)
         .set_buttons(rfd::MessageButtons::YesNo)
         .show();
@@ -82,11 +82,11 @@ pub fn report_missing_webview2() {
 pub fn report_init_failure(dir: &Path, error: &dyn std::fmt::Display) {
     write_crash_log(dir, &format!("backend::init failed: {error}"));
     let text = pick(
-        "OpenWave'in motoru başlatılamadı.\n\nVeri klasörü yazılabilir mi ve başka bir program tarafından kilitli mi, kontrol edin. Ayrıntılar crash.log dosyasında:\n",
-        "OpenWave's engine could not be started.\n\nCheck that the data folder is writable and not locked by another program. Details are in crash.log:\n",
+        "Whytify'ın motoru başlatılamadı.\n\nVeri klasörü yazılabilir mi ve başka bir program tarafından kilitli mi, kontrol edin. Ayrıntılar crash.log dosyasında:\n",
+        "Whytify's engine could not be started.\n\nCheck that the data folder is writable and not locked by another program. Details are in crash.log:\n",
     );
     show_error(
-        pick("OpenWave başlatılamadı", "OpenWave could not start"),
+        pick("Whytify başlatılamadı", "Whytify could not start"),
         &format!("{text}{}", dir.join(CRASH_LOG).display()),
     );
 }
@@ -126,11 +126,11 @@ pub fn install_panic_hook(dir: PathBuf) {
 pub enum Instance {
     /// This process owns the data directory; keep the guard alive until exit.
     First(Option<File>),
-    /// Another OpenWave is running on the same data directory.
+    /// Another Whytify is running on the same data directory.
     Running,
 }
 
-/// Open `<dir>/.openwave.lock` exclusively (Windows share mode 0, an advisory lock elsewhere). The OS releases it when the
+/// Open `<dir>/.whytify.lock` exclusively (Windows share mode 0, an advisory lock elsewhere). The OS releases it when the
 /// process ends, even after a crash, so a stale file never blocks the next start.
 pub fn try_lock(dir: &Path) -> Instance {
     let _ = std::fs::create_dir_all(dir);
@@ -170,7 +170,7 @@ pub fn focus_running_window() {
             fn SetForegroundWindow(hwnd: isize) -> i32;
         }
         const SW_RESTORE: i32 = 9;
-        let title: Vec<u16> = "OpenWave\0".encode_utf16().collect();
+        let title: Vec<u16> = "Whytify\0".encode_utf16().collect();
         // SAFETY: plain Win32 calls with a NUL-terminated UTF-16 string that outlives them.
         unsafe {
             let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());

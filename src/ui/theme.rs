@@ -35,6 +35,7 @@ impl Theme {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Accent {
     #[default]
+    Indigo,
     Teal,
     Blue,
     Violet,
@@ -44,7 +45,8 @@ pub enum Accent {
 }
 
 impl Accent {
-    pub const ALL: [Accent; 6] = [
+    pub const ALL: [Accent; 7] = [
+        Accent::Indigo,
         Accent::Teal,
         Accent::Blue,
         Accent::Violet,
@@ -55,6 +57,7 @@ impl Accent {
 
     pub fn attr(self) -> &'static str {
         match self {
+            Accent::Indigo => "indigo",
             Accent::Teal => "teal",
             Accent::Blue => "blue",
             Accent::Violet => "violet",

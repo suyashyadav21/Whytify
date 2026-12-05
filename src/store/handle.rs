@@ -129,7 +129,7 @@ impl<T: Versioned> Store<T> {
                 s.started = true;
                 let inner = self.inner.clone();
                 let handle = std::thread::Builder::new()
-                    .name("openwave-store-writer".into())
+                    .name("whytify-store-writer".into())
                     .spawn(move || inner.writer_loop());
                 *lock(&self.writer) = handle.ok();
             }

@@ -79,25 +79,25 @@ pub fn PlayerRoot() -> Element {
     }
 }
 
-/// Debug builds only: `OPENWAVE_PLAY="daft punk one more time"` searches and plays the first
-/// hit; `OPENWAVE_PLAY_ALL=1` queues every hit, `OPENWAVE_PLAY_BAD=1` puts an unplayable song first. Makes UI tests independent of the search page.
+/// Debug builds only: `WHYTIFY_PLAY="daft punk one more time"` searches and plays the first
+/// hit; `WHYTIFY_PLAY_ALL=1` queues every hit, `WHYTIFY_PLAY_BAD=1` puts an unplayable song first. Makes UI tests independent of the search page.
 #[cfg(debug_assertions)]
 fn debug_autoplay() {
     use_future(|| async {
-        let Ok(term) = std::env::var("OPENWAVE_PLAY") else {
+        let Ok(term) = std::env::var("WHYTIFY_PLAY") else {
             return;
         };
         let found =
             crate::backend::api::search(crate::backend::api::SearchKind::Track, &term).await;
         match found {
             Ok(r) if !r.tracks.is_empty() => {
-                let all = std::env::var("OPENWAVE_PLAY_ALL").is_ok();
+                let all = std::env::var("WHYTIFY_PLAY_ALL").is_ok();
                 let mut tracks = if all {
                     r.tracks
                 } else {
                     r.tracks[..1].to_vec()
                 };
-                if std::env::var("OPENWAVE_PLAY_BAD").is_ok() {
+                if std::env::var("WHYTIFY_PLAY_BAD").is_ok() {
                     // An unplayable song first, to exercise retry -> toast -> skip.
                     let bad = crate::model::Track {
                         id: "aaaaaaaaaaa".into(),
@@ -108,7 +108,7 @@ fn debug_autoplay() {
                 }
                 controller::play_now(&tracks, 0);
             }
-            other => eprintln!("OPENWAVE_PLAY: nothing to play: {other:?}"),
+            other => eprintln!("WHYTIFY_PLAY: nothing to play: {other:?}"),
         }
     });
 }

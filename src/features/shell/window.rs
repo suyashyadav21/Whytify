@@ -31,10 +31,9 @@ fn hides_on_close() -> bool {
     store::settings().get().close_to_tray
 }
 
-/// Work that must happen before the process ends (and only then: a pending update installs here).
+/// Work that must happen before the process ends.
 fn before_exit() {
     crate::player::session::save_before_exit();
-    crate::features::update::install_on_exit();
 }
 
 /// Alt+F4, the taskbar or the X button asked to close.
@@ -77,7 +76,7 @@ fn show(window: &DesktopContext) {
 }
 
 fn tray_image() -> Option<Icon> {
-    const PNG: &[u8] = include_bytes!("../../../assets/branding/openwave-icon-512.png");
+    const PNG: &[u8] = include_bytes!("../../../assets/branding/whytify-icon-512.png");
     let img = image::load_from_memory(PNG)
         .ok()?
         .resize(32, 32, image::imageops::FilterType::Lanczos3)
@@ -131,7 +130,7 @@ fn use_tray() {
     let items = use_hook(|| {
         let (menu, items) = build_menu();
         let tray = init_tray_icon(menu, tray_image());
-        let _ = tray.set_tooltip(Some("OpenWave"));
+        let _ = tray.set_tooltip(Some("Whytify"));
         items
     });
     let close_to_tray = *crate::features::settings::boot::CLOSE_TO_TRAY.read();
