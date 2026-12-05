@@ -624,6 +624,7 @@
   "settings.privacy.net.youtube": "YouTube / YouTube Music: wyszukiwanie, strumieniowanie utworów i propozycje na stronie głównej (z Twoim językiem i regionem).",
   "settings.privacy.row.apple": "Tylko podczas importu linku Apple Music: album lub playlista z wklejonego linku.",
   "settings.privacy.row.audio": "Podczas odtwarzania utworu: pobierane są tylko dane audio tego utworu.",
+  "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "Gdy wyszukujesz lub otwierasz wykonawcę, album albo listę: wyszukiwany tekst lub identyfikator elementu. Bez konta.",
   "settings.privacy.row.github": "Tylko jeśli zgodzisz się zainstalować plik pomocniczy: oficjalne wydanie yt-dlp i jego plik sumy kontrolnej.",
   "settings.privacy.row.images": "Gdy wyświetlana jest okładka, okno ją pobiera. Aby zabarwić aplikację kolorami okładki, Whytify pobiera też jej małą kopię z tych samych hostów (user agent Whytify/wersja), a nakładka multimediów systemu Windows sama pobiera okładkę.",

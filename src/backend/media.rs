@@ -76,7 +76,6 @@ pub struct Media {
     /// `local-files.json` existed but could not be read at start: nothing may write it yet.
     registry_unreadable: std::sync::atomic::AtomicBool,
     pub(super) client: reqwest::Client,
-    pub(super) strict_client: reqwest::Client,
     pub(super) tickets: Mutex<HashMap<String, Ticket>>,
     files: Mutex<HashMap<String, PathBuf>>,
     root: PathBuf,
@@ -143,14 +142,6 @@ impl Media {
             }))
             .build()
             .map_err(|e| MediaError::Network(e.to_string()))?;
-        let strict_client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .read_timeout(Duration::from_secs(20))
-            .pool_idle_timeout(Duration::from_secs(300))
-            .tcp_nodelay(true)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|e| MediaError::Network(e.to_string()))?;
         let loaded = local::load_registry(&root).await;
         let registry_unreadable = std::sync::atomic::AtomicBool::new(loaded.is_none());
         let files = loaded.unwrap_or_default();
@@ -159,7 +150,6 @@ impl Media {
             registry_lock: tokio::sync::Mutex::new(()),
             registry_unreadable,
             client,
-            strict_client,
             tickets: Mutex::new(HashMap::new()),
             files: Mutex::new(files),
             root,
@@ -311,9 +301,12 @@ impl Media {
                 let p = super::providers::audius::AudiusProvider;
                 let s = p.resolve_stream(key, quality).await?;
                 let (input, expires) = match s.source {
-                    StreamSource::VerifiedWeb { url, expires } => {
-                        (Input::VerifiedWeb(url), expires)
-                    }
+                    StreamSource::VerifiedWeb {
+                        url,
+                        host,
+                        addrs,
+                        expires,
+                    } => (Input::VerifiedWeb { url, host, addrs }, expires),
                     StreamSource::Web { url, expires } => (Input::Web(url), expires),
                     StreamSource::File { path } => (Input::File(path), None),
                     StreamSource::Local { path } => (Input::Local(path), None),

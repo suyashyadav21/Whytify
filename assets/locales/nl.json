@@ -602,6 +602,7 @@
   "settings.privacy.net.youtube": "YouTube / YouTube Music: zoeken, nummers streamen en suggesties op Home (met je taal en regio).",
   "settings.privacy.row.apple": "Alleen bij het importeren van een Apple Music-link: het album of de playlist uit de geplakte link.",
   "settings.privacy.row.audio": "Terwijl een nummer speelt: alleen de audiogegevens van dat nummer worden opgevraagd.",
+  "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "Als je zoekt of een artiest, album of lijst opent: de tekst waarop je zocht of de id van het item. Geen account.",
   "settings.privacy.row.github": "Alleen als je akkoord gaat met het installeren van het hulpbestand: de officiële yt-dlp-release en het bijbehorende checksumbestand.",
   "settings.privacy.row.images": "Als een cover wordt getoond, vraagt het venster die op. Om de app in de kleuren van de cover te kleuren, downloadt Whytify ook een kleine kopie van dezelfde hosts (user agent Whytify/versie), en de mediaoverlay van Windows haalt de cover zelf op.",

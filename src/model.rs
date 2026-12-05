@@ -203,6 +203,8 @@ pub struct SearchResults {
     pub artists: Vec<ArtistItem>,
     pub albums: Vec<AlbumItem>,
     pub playlists: Vec<PlaylistItem>,
+    #[serde(default)]
+    pub provider_sections: Vec<(Text, Vec<Track>)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

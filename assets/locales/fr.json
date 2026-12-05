@@ -602,6 +602,7 @@
   "settings.privacy.net.youtube": "YouTube / YouTube Music : recherche, lecture des titres et suggestions de l’accueil (avec ta langue et ta région).",
   "settings.privacy.row.apple": "Uniquement lors de l'import d'un lien Apple Music : l'album ou la playlist du lien collé.",
   "settings.privacy.row.audio": "Pendant la lecture d'un titre : seules les données audio de ce titre sont demandées.",
+  "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "Quand tu recherches ou ouvres un artiste, un album ou une liste : le texte recherché ou l'identifiant de l'élément. Aucun compte.",
   "settings.privacy.row.github": "Uniquement si tu acceptes d'installer le fichier d'assistance : la version officielle de yt-dlp et son fichier de somme de contrôle.",
   "settings.privacy.row.images": "Quand une pochette s'affiche, la fenêtre la demande. Pour teinter l'appli avec les couleurs de la pochette, Whytify télécharge aussi une petite copie depuis les mêmes hôtes (user agent Whytify/version), et l'overlay multimédia de Windows récupère lui-même la pochette.",

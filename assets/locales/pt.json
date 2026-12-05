@@ -602,6 +602,7 @@
   "settings.privacy.net.youtube": "YouTube / YouTube Music: busca, streaming de músicas e sugestões do Início (com seu idioma e região).",
   "settings.privacy.row.apple": "Só ao importar um link do Apple Music: o álbum ou a playlist do link que você colou.",
   "settings.privacy.row.audio": "Enquanto uma música toca: só os dados de áudio dessa música são solicitados.",
+  "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "Quando você busca ou abre um artista, álbum ou lista: o texto buscado ou o id do item. Sem conta.",
   "settings.privacy.row.github": "Só se você concordar em instalar o arquivo auxiliar: a versão oficial do yt-dlp e o arquivo de checksum dela.",
   "settings.privacy.row.images": "Quando uma capa é exibida, a janela a solicita. Para colorir o app com as cores da capa, o Whytify também baixa uma cópia pequena dos mesmos servidores (user agent Whytify/versão), e o painel de mídia do Windows busca a capa por conta própria.",

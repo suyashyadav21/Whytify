@@ -164,25 +164,49 @@ pub async fn search(kind: SearchKind, term: &str) -> ApiResult<SearchResults> {
             ..SearchResults::default()
         });
     }
-    let (t, ar, al, pl) = futures_util::join!(
+    let want_audius =
+        kind.wants(SearchKind::Track) && crate::store::settings().get().provider_audius;
+    let audius_fut = async {
+        if !want_audius {
+            return None;
+        }
+        let b = backend_ref().ok()?;
+        let term = term.to_owned();
+        let res = run(async move {
+            let p = b.providers.get(ProviderId::Audius)?;
+            tokio::time::timeout(Duration::from_secs(4), p.search(&term))
+                .await
+                .ok()?
+                .ok()
+        })
+        .await
+        .ok()??;
+        (!res.is_empty()).then_some((Text::from("Audius"), res))
+    };
+    let (t, ar, al, pl, audius) = futures_util::join!(
         section(kind.wants(SearchKind::Track), "tracks", term),
         section(kind.wants(SearchKind::Artist), "artists", term),
         section(kind.wants(SearchKind::Album), "albums", term),
         section(kind.wants(SearchKind::Playlist), "lists", term),
+        audius_fut,
     );
     if kind != SearchKind::All {
         for r in [&t, &ar, &al, &pl] {
             if let Err(e) = r {
-                return Err(e.clone());
+                if audius.is_none() {
+                    return Err(e.clone());
+                }
             }
         }
     }
     let list = |v: ApiResult<Value>| v.map(|v| convert::entries(&v, "items")).unwrap_or_default();
+    let provider_sections = audius.into_iter().collect();
     Ok(SearchResults {
         tracks: list(t).iter().map(convert::track).collect(),
         artists: list(ar).into_iter().map(convert::artist_item).collect(),
         albums: list(al).into_iter().map(convert::album_item).collect(),
         playlists: list(pl).into_iter().map(convert::playlist_item).collect(),
+        provider_sections,
     })
 }
 

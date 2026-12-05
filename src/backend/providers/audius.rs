@@ -8,7 +8,7 @@
 //! Stream redirects are followed in the backend and accepted only when the final URL is HTTPS on
 //! port 443 and every resolved IP is public (not private, loopback, or link-local).
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -93,29 +93,60 @@ pub fn check_https_443(raw: &str) -> Result<reqwest::Url, MediaError> {
     Ok(url)
 }
 
-/// Verify URL is HTTPS:443 and all DNS-resolved IPs are public.
-pub async fn validate_public_https_url(raw: &str) -> Result<String, MediaError> {
+/// HTTPS:443 URL paired with its validated public socket addresses (prevents DNS rebinding).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PinnedUrl {
+    pub url: String,
+    pub host: String,
+    pub addrs: Vec<SocketAddr>,
+}
+
+/// Build a `reqwest::Client` pinned to `addrs` for `host` with redirects disabled.
+pub fn pinned_client(host: &str, addrs: &[SocketAddr]) -> Result<reqwest::Client, MediaError> {
+    reqwest::Client::builder()
+        .user_agent(concat!("Whytify/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(10))
+        .read_timeout(Duration::from_secs(20))
+        .pool_idle_timeout(Duration::from_secs(300))
+        .tcp_nodelay(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .resolve_to_addrs(host, addrs)
+        .build()
+        .map_err(|e| MediaError::Network(e.to_string()))
+}
+
+/// Verify URL is HTTPS:443 and return its validated public socket addresses.
+pub async fn resolve_and_pin_https(raw: &str) -> Result<PinnedUrl, MediaError> {
     let url = check_https_443(raw)?;
-    let host = url.host_str().ok_or(MediaError::Unavailable)?;
+    let host = url.host_str().ok_or(MediaError::Unavailable)?.to_owned();
     if let Ok(ip) = host.parse::<IpAddr>() {
-        return is_public_ip(ip)
-            .then(|| url.to_string())
-            .ok_or(MediaError::Unavailable);
+        if !is_public_ip(ip) {
+            return Err(MediaError::Unavailable);
+        }
+        return Ok(PinnedUrl {
+            url: url.to_string(),
+            host,
+            addrs: vec![SocketAddr::new(ip, 443)],
+        });
     }
-    let addrs = tokio::net::lookup_host((host, 443))
+    let resolved = tokio::net::lookup_host((host.as_str(), 443))
         .await
         .map_err(|_| MediaError::Network("dns".into()))?;
-    let mut any = false;
-    for addr in addrs {
-        any = true;
+    let mut addrs = Vec::new();
+    for addr in resolved {
         if !is_public_ip(addr.ip()) {
             return Err(MediaError::Unavailable);
         }
+        addrs.push(addr);
     }
-    if !any {
+    if addrs.is_empty() {
         return Err(MediaError::Unavailable);
     }
-    Ok(url.to_string())
+    Ok(PinnedUrl {
+        url: url.to_string(),
+        host,
+        addrs,
+    })
 }
 
 fn parse_artwork(v: &Value) -> Option<Cover> {
@@ -196,14 +227,14 @@ pub(crate) fn parse_search(v: &Value) -> Vec<Track> {
         .unwrap_or_default()
 }
 
-/// Follow redirects from `/v1/tracks/{id}/stream` in the backend and validate the final URL.
-async fn resolve_stream_url(raw_track_id: &str) -> Result<String, MediaError> {
-    let http = client().map_err(MediaError::Network)?;
+/// Follow redirects from `/v1/tracks/{id}/stream` in the backend and return the pinned final URL.
+async fn resolve_stream_url(raw_track_id: &str) -> Result<PinnedUrl, MediaError> {
     let mut current = format!("{API_BASE}/tracks/{raw_track_id}/stream?app_name={APP_NAME}");
     for _ in 0..=MAX_REDIRECTS {
-        let valid = validate_public_https_url(&current).await?;
+        let pinned = resolve_and_pin_https(&current).await?;
+        let http = pinned_client(&pinned.host, &pinned.addrs)?;
         let resp = http
-            .get(&valid)
+            .get(&pinned.url)
             .send()
             .await
             .map_err(|e| MediaError::Network(e.without_url().to_string()))?;
@@ -213,7 +244,7 @@ async fn resolve_stream_url(raw_track_id: &str) -> Result<String, MediaError> {
                 .get(reqwest::header::LOCATION)
                 .and_then(|v| v.to_str().ok())
                 .ok_or(MediaError::Unavailable)?;
-            let base = reqwest::Url::parse(&valid).map_err(|_| MediaError::Unavailable)?;
+            let base = reqwest::Url::parse(&pinned.url).map_err(|_| MediaError::Unavailable)?;
             current = base
                 .join(loc)
                 .map_err(|_| MediaError::Unavailable)?
@@ -221,7 +252,7 @@ async fn resolve_stream_url(raw_track_id: &str) -> Result<String, MediaError> {
             continue;
         }
         if resp.status().is_success() {
-            return Ok(valid);
+            return Ok(pinned);
         }
         return Err(MediaError::Unavailable);
     }
@@ -303,9 +334,14 @@ impl MusicProvider for AudiusProvider {
     ) -> BoxFuture<'a, Result<ProviderStream, MediaError>> {
         Box::pin(async move {
             let raw = raw_id(id).ok_or(MediaError::InvalidTrackId)?;
-            let url = resolve_stream_url(raw).await?;
+            let pinned = resolve_stream_url(raw).await?;
             Ok(ProviderStream {
-                source: StreamSource::VerifiedWeb { url, expires: None },
+                source: StreamSource::VerifiedWeb {
+                    url: pinned.url,
+                    host: pinned.host,
+                    addrs: pinned.addrs,
+                    expires: None,
+                },
                 mime: "audio/mpeg".into(),
                 seconds: None,
                 via: "audius",
@@ -380,13 +416,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn validate_public_https_url_blocks_loopback_ip_literal() {
-        assert!(validate_public_https_url("https://127.0.0.1/stream")
+    async fn resolve_and_pin_https_blocks_loopback_and_pins_public_addr() {
+        assert!(resolve_and_pin_https("https://127.0.0.1/stream")
             .await
             .is_err());
-        assert!(validate_public_https_url("https://169.254.169.254/latest")
+        assert!(resolve_and_pin_https("https://169.254.169.254/latest")
             .await
             .is_err());
+        let pinned = resolve_and_pin_https("https://8.8.8.8/audio.mp3")
+            .await
+            .expect("public ip");
+        assert_eq!(pinned.host, "8.8.8.8");
+        assert_eq!(pinned.addrs, vec!["8.8.8.8:443".parse().unwrap()]);
+        assert!(pinned_client(&pinned.host, &pinned.addrs).is_ok());
     }
 
     #[tokio::test]

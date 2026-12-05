@@ -87,7 +87,15 @@ impl Tab {
     /// How many items `results` holds for this tab.
     pub fn count(self, results: &SearchResults) -> usize {
         match self {
-            Tab::Songs | Tab::SoundCloud => results.tracks.len(),
+            Tab::Songs => {
+                results.tracks.len()
+                    + results
+                        .provider_sections
+                        .iter()
+                        .map(|(_, t)| t.len())
+                        .sum::<usize>()
+            }
+            Tab::SoundCloud => results.tracks.len(),
             Tab::Artists => results.artists.len(),
             Tab::Albums => results.albums.len(),
             Tab::Playlists => results.playlists.len(),

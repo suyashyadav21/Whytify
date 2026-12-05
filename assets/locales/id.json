@@ -602,6 +602,7 @@
   "settings.privacy.net.youtube": "YouTube / YouTube Music: pencarian, streaming lagu, dan saran di Beranda (dengan bahasa dan wilayahmu).",
   "settings.privacy.row.apple": "Hanya saat mengimpor tautan Apple Music: album atau playlist dari tautan yang Anda tempel.",
   "settings.privacy.row.audio": "Saat lagu diputar: hanya data audio lagu itu yang diminta.",
+  "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "Saat kamu mencari atau membuka artis, album, atau daftar: teks yang kamu cari atau ID item. Tanpa akun.",
   "settings.privacy.row.github": "Hanya jika kamu setuju memasang file pembantu: rilis resmi yt-dlp dan file checksum-nya.",
   "settings.privacy.row.images": "Saat sampul ditampilkan, jendela memintanya. Untuk mewarnai aplikasi dengan warna sampul, Whytify juga mendownload salinan kecil dari host yang sama (user agent Whytify/versi), dan overlay media Windows mengambil sampulnya sendiri.",

@@ -624,6 +624,7 @@
   "settings.privacy.net.youtube": "YouTube / YouTube Music: пошук, потокове відтворення треків і добірки на головній (з твоєю мовою та регіоном).",
   "settings.privacy.row.apple": "Лише під час імпорту посилання Apple Music: альбом або плейлист із вставленого посилання.",
   "settings.privacy.row.audio": "Поки грає трек: запитуються лише аудіодані цього треку.",
+  "settings.privacy.row.audius": "Only when Audius is enabled in Settings > General or when playing an Audius track: sends search terms or the track id. Stream redirects are verified HTTPS:443 to public IPs.",
   "settings.privacy.row.catalog": "Коли ти шукаєш або відкриваєш виконавця, альбом чи плейлист: текст запиту або ідентифікатор елемента. Без облікового запису.",
   "settings.privacy.row.github": "Лише якщо ти погодишся встановити допоміжний файл: офіційний реліз yt-dlp і файл із його контрольною сумою.",
   "settings.privacy.row.images": "Коли показується обкладинка, вікно запитує її. Щоб пофарбувати застосунок у кольори обкладинки, Whytify також завантажує її зменшену копію з тих самих серверів (user agent Whytify/версія), а медіаоверлей Windows завантажує обкладинку сам.",

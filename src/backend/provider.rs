@@ -111,9 +111,11 @@ pub enum StreamSource {
         url: String,
         expires: Option<u64>,
     },
-    /// Backend-verified HTTPS:443 public-IP URL; proxy fetches without following redirects.
+    /// Backend-verified HTTPS:443 URL pinned to its validated public IP addresses.
     VerifiedWeb {
         url: String,
+        host: String,
+        addrs: Vec<std::net::SocketAddr>,
         expires: Option<u64>,
     },
     File {
