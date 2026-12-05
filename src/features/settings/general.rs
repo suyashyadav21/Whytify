@@ -6,6 +6,7 @@ use dioxus::prelude::*;
 
 use super::integrations::{DiscordCard, JamendoCard, SpotifyCard};
 use super::rows::{Card, Row, SectionTitle, ToggleRow};
+use crate::backend::{api, health::ProviderHealthEntry};
 use crate::i18n::{t, Lang};
 use crate::store::{LanguagePref, Settings, SettingsChange, ThemePref, ACCENT_IDS};
 use crate::ui::tabs::roving_target;
@@ -227,6 +228,54 @@ pub fn General(settings: Arc<Settings>, on_change: EventHandler<SettingsChange>)
         DiscordCard { settings: settings.clone(), on_change }
         JamendoCard { settings: settings.clone(), on_change }
         SpotifyCard { settings: settings.clone(), on_change }
+        ProviderHealthCard {}
+    }
+}
+
+fn format_health_status(entry: &ProviderHealthEntry, now_ms: u64) -> (bool, String) {
+    if let Some((_, err)) = &entry.last_error {
+        return (true, format!("Error: {err}"));
+    }
+    let Some(ok_ms) = entry.last_success_ms else {
+        return (false, "Idle".to_owned());
+    };
+    let secs = now_ms.saturating_sub(ok_ms) / 1000;
+    let age = if secs < 60 {
+        "just now".to_owned()
+    } else if secs < 3600 {
+        format!("{}m ago", secs / 60)
+    } else {
+        format!("{}h ago", secs / 3600)
+    };
+    (false, format!("Healthy ({age})"))
+}
+
+#[component]
+fn ProviderHealthCard() -> Element {
+    let entries = api::provider_health();
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    rsx! {
+        Card { class: "mt-5",
+            for (pid, entry) in entries {
+                {
+                    let (is_err, text) = format_health_status(&entry, now_ms);
+                    let tone = if is_err {
+                        "text-sm font-medium text-danger-text truncate max-w-xs"
+                    } else if entry.is_healthy() {
+                        "text-sm font-medium text-fg"
+                    } else {
+                        "text-sm text-muted"
+                    };
+                    rsx! {
+                        Row { label: pid.display_name(),
+                            span { class: "{tone}", title: "{text}", "{text}" }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -272,5 +321,33 @@ mod tests {
             assert!(a.starts_with('#') && b.starts_with('#') && a != b, "{id}");
         }
         assert_ne!(swatch("pink"), swatch("teal"));
+    }
+
+    #[test]
+    fn health_status_formats_idle_healthy_and_error() {
+        let idle = ProviderHealthEntry::default();
+        assert_eq!(format_health_status(&idle, 10_000), (false, "Idle".into()));
+
+        let ok = ProviderHealthEntry {
+            last_success_ms: Some(10_000),
+            last_error: None,
+        };
+        assert_eq!(
+            format_health_status(&ok, 15_000),
+            (false, "Healthy (just now)".into())
+        );
+        assert_eq!(
+            format_health_status(&ok, 130_000),
+            (false, "Healthy (2m ago)".into())
+        );
+
+        let err = ProviderHealthEntry {
+            last_success_ms: Some(10_000),
+            last_error: Some((20_000, "timeout".into())),
+        };
+        assert_eq!(
+            format_health_status(&err, 25_000),
+            (true, "Error: timeout".into())
+        );
     }
 }

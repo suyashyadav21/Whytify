@@ -114,6 +114,7 @@ pub struct Media {
     flights: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Anonymous visitor id for the player endpoint, with the time it was fetched.
     visitor: tokio::sync::Mutex<Option<(Instant, String)>>,
+    health: super::health::ProviderHealth,
 }
 
 /// A catalog track id: an 11-character YouTube video id or a SoundCloud `sc-<digits>` id.
@@ -146,7 +147,15 @@ pub(super) fn stream_url(s: &str) -> bool {
 }
 
 impl Media {
+    #[cfg(test)]
     pub async fn open(root: PathBuf) -> Result<Arc<Self>, MediaError> {
+        Self::open_with_health(root, super::health::ProviderHealth::new()).await
+    }
+
+    pub async fn open_with_health(
+        root: PathBuf,
+        health: super::health::ProviderHealth,
+    ) -> Result<Arc<Self>, MediaError> {
         tokio::fs::create_dir_all(root.join("cache")).await?;
         // Loopback only: the proxy is never reachable from the network.
         let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
@@ -187,6 +196,7 @@ impl Media {
             inflight: Mutex::new(HashSet::new()),
             flights: Mutex::new(HashMap::new()),
             visitor: tokio::sync::Mutex::new(None),
+            health,
         });
         state.remove_stale_parts().await;
         let router = proxy::router(state.clone());
@@ -316,6 +326,8 @@ impl Media {
         #[cfg(debug_assertions)]
         if let Some(provider) = route_id(key) {
             if force_fail_provider(provider) {
+                self.health
+                    .record_error(provider, "Forced failure (WHYTIFY_FORCE_FAIL)");
                 return Err(MediaError::Unavailable);
             }
         }
@@ -333,48 +345,49 @@ impl Media {
         }
         match route_id(key) {
             Some(ProviderId::SoundCloud) => {
-                let (path, mime) = self.soundcloud_file(key).await?;
-                return Ok((self.grant(Input::File(path), mime, None), "soundcloud"));
-            }
-            Some(ProviderId::Audius) => {
-                let p = super::providers::audius::AudiusProvider;
-                let s = p.resolve_stream(key, quality).await?;
-                let (input, expires) = match s.source {
-                    StreamSource::VerifiedWeb {
-                        url,
-                        host,
-                        addrs,
-                        expires,
-                    } => (Input::VerifiedWeb { url, host, addrs }, expires),
-                    StreamSource::Web { url, expires } => (Input::Web(url), expires),
-                    StreamSource::File { path } => (Input::File(path), None),
-                    StreamSource::Local { path } => (Input::Local(path), None),
+                return match self.soundcloud_file(key).await {
+                    Ok((path, mime)) => {
+                        self.health.record_success(ProviderId::SoundCloud);
+                        Ok((self.grant(Input::File(path), mime, None), "soundcloud"))
+                    }
+                    Err(e) => {
+                        self.health
+                            .record_error(ProviderId::SoundCloud, e.to_string());
+                        Err(e)
+                    }
                 };
-                let result = self.grant(input, s.mime, s.seconds);
-                self.remember(cache_key, expires, &result).await;
-                return Ok((result, s.via));
             }
-            Some(ProviderId::Jamendo) => {
-                let p = super::providers::jamendo::JamendoProvider::default();
-                let s = p.resolve_stream(key, quality).await?;
-                let (input, expires) = match s.source {
-                    StreamSource::Web { url, expires } => (Input::Web(url), expires),
-                    StreamSource::VerifiedWeb {
-                        url,
-                        host,
-                        addrs,
-                        expires,
-                    } => (Input::VerifiedWeb { url, host, addrs }, expires),
-                    StreamSource::File { path } => (Input::File(path), None),
-                    StreamSource::Local { path } => (Input::Local(path), None),
+            Some(
+                pid @ (ProviderId::Audius | ProviderId::Jamendo | ProviderId::InternetArchive),
+            ) => {
+                let res = match pid {
+                    ProviderId::Audius => {
+                        super::providers::audius::AudiusProvider
+                            .resolve_stream(key, quality)
+                            .await
+                    }
+                    ProviderId::Jamendo => {
+                        super::providers::jamendo::JamendoProvider::default()
+                            .resolve_stream(key, quality)
+                            .await
+                    }
+                    ProviderId::InternetArchive => {
+                        super::providers::archive::ArchiveProvider::default()
+                            .resolve_stream(key, quality)
+                            .await
+                    }
+                    _ => unreachable!(),
                 };
-                let result = self.grant(input, s.mime, s.seconds);
-                self.remember(cache_key, expires, &result).await;
-                return Ok((result, s.via));
-            }
-            Some(ProviderId::InternetArchive) => {
-                let p = super::providers::archive::ArchiveProvider::default();
-                let s = p.resolve_stream(key, quality).await?;
+                let s = match res {
+                    Ok(s) => {
+                        self.health.record_success(pid);
+                        s
+                    }
+                    Err(e) => {
+                        self.health.record_error(pid, e.to_string());
+                        return Err(e);
+                    }
+                };
                 let (input, expires) = match s.source {
                     StreamSource::VerifiedWeb {
                         url,
@@ -392,7 +405,16 @@ impl Media {
             }
             _ => {}
         }
-        let (stream, via) = self.fetch_stream(key, quality).await?;
+        let (stream, via) = match self.fetch_stream(key, quality).await {
+            Ok(ok) => {
+                self.health.record_success(ProviderId::YouTube);
+                ok
+            }
+            Err(e) => {
+                self.health.record_error(ProviderId::YouTube, e.to_string());
+                return Err(e);
+            }
+        };
         let expires = stream.expires;
         let result = self.grant(Input::Web(stream.url), stream.mime, stream.seconds);
         self.remember(cache_key, expires, &result).await;

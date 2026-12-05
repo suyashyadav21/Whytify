@@ -32,6 +32,7 @@ struct Backend {
     media: Arc<Media>,
     providers: ProviderRegistry,
     fallback_cache: super::fallback::FallbackCache,
+    health: super::health::ProviderHealth,
     root: PathBuf,
 }
 
@@ -61,7 +62,8 @@ pub fn init() -> ApiResult<()> {
         .enable_all()
         .build()
         .map_err(internal)?;
-    let media = rt.block_on(Media::open(root.clone()))?;
+    let health = super::health::ProviderHealth::new();
+    let media = rt.block_on(Media::open_with_health(root.clone(), health.clone()))?;
     let catalog = Arc::new(Catalog::new());
     let providers = ProviderRegistry::new(vec![
         Arc::new(YouTubeProvider::new(catalog.clone(), media.clone())),
@@ -77,6 +79,7 @@ pub fn init() -> ApiResult<()> {
         media,
         providers,
         fallback_cache: super::fallback::FallbackCache::new(),
+        health,
         root,
     };
     if BACKEND.set(backend).is_ok() {
@@ -160,7 +163,16 @@ pub async fn search(kind: SearchKind, term: &str) -> ApiResult<SearchResults> {
             let Some(p) = b.providers.get(ProviderId::SoundCloud) else {
                 return Ok(Vec::new());
             };
-            p.search(&term).await
+            match p.search(&term).await {
+                Ok(v) => {
+                    b.health.record_success(ProviderId::SoundCloud);
+                    Ok(v)
+                }
+                Err(e) => {
+                    b.health.record_error(ProviderId::SoundCloud, e.to_string());
+                    Err(e)
+                }
+            }
         })
         .await??;
         return Ok(SearchResults {
@@ -193,6 +205,14 @@ pub async fn search(kind: SearchKind, term: &str) -> ApiResult<SearchResults> {
         section(kind.wants(SearchKind::Playlist), "lists", term),
         providers_fut,
     );
+    if let Ok(b) = backend_ref() {
+        if kind.wants(SearchKind::Track) {
+            match &t {
+                Ok(_) => b.health.record_success(ProviderId::YouTube),
+                Err(e) => b.health.record_error(ProviderId::YouTube, e.to_string()),
+            }
+        }
+    }
     if kind != SearchKind::All {
         for r in [&t, &ar, &al, &pl] {
             if let Err(e) = r {
@@ -233,13 +253,29 @@ pub(crate) async fn search_providers(
     enabled: &[(ProviderId, &'static str)],
     term: &str,
 ) -> Vec<(Text, Vec<Track>)> {
+    let health = backend_ref().ok().map(|b| &b.health);
     let futs = enabled.iter().map(|&(pid, label)| async move {
         let p = registry.get(pid)?;
-        let res = tokio::time::timeout(Duration::from_secs(4), p.search(term))
-            .await
-            .ok()?
-            .ok()?;
-        (!res.is_empty()).then_some((Text::from(label), res))
+        match tokio::time::timeout(Duration::from_secs(4), p.search(term)).await {
+            Ok(Ok(res)) => {
+                if let Some(h) = health {
+                    h.record_success(pid);
+                }
+                (!res.is_empty()).then_some((Text::from(label), res))
+            }
+            Ok(Err(e)) => {
+                if let Some(h) = health {
+                    h.record_error(pid, e.to_string());
+                }
+                None
+            }
+            Err(_) => {
+                if let Some(h) = health {
+                    h.record_error(pid, "Search timed out");
+                }
+                None
+            }
+        }
     });
     futures_util::future::join_all(futs)
         .await
@@ -468,6 +504,13 @@ pub async fn stream_fresh(track_id: &str, quality: Quality) -> ApiResult<Stream>
     })
 }
 
+pub fn provider_health() -> Vec<(ProviderId, super::health::ProviderHealthEntry)> {
+    match backend_ref() {
+        Ok(b) => b.health.snapshot(),
+        Err(_) => super::health::ProviderHealth::new().snapshot(),
+    }
+}
+
 /// Generalized fallback when a track's primary stream fails: tries SoundCloud first (unless
 /// already `sc-`) and then enabled providers, without changing `track.id`.
 pub async fn stream_fallback(track: &Track, quality: Quality) -> ApiResult<Stream> {
@@ -479,6 +522,7 @@ pub async fn stream_fallback(track: &Track, quality: Quality) -> ApiResult<Strea
             &b.media,
             &b.providers,
             &b.fallback_cache,
+            &b.health,
             &settings,
             &track,
             quality.as_str(),

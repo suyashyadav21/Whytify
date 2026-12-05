@@ -7,6 +7,7 @@ pub mod catalog;
 mod convert;
 pub mod error;
 pub mod fallback;
+pub mod health;
 pub mod import;
 pub mod import_flow;
 mod innertube;

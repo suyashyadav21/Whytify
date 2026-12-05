@@ -196,10 +196,20 @@ pub struct FallbackMatch {
 }
 
 /// Search `providers` concurrently under `SEARCH_DEADLINE` and return scored matches best-first.
+#[cfg(test)]
 pub async fn find_matches(
     registry: &ProviderRegistry,
     providers: &[(ProviderId, &'static str)],
     target: &Track,
+) -> Vec<FallbackMatch> {
+    find_matches_with_health(registry, providers, target, None).await
+}
+
+pub async fn find_matches_with_health(
+    registry: &ProviderRegistry,
+    providers: &[(ProviderId, &'static str)],
+    target: &Track,
+    health: Option<&super::health::ProviderHealth>,
 ) -> Vec<FallbackMatch> {
     if providers.is_empty() || target.title.trim().is_empty() {
         return Vec::new();
@@ -216,8 +226,20 @@ pub async fn find_matches(
         let q = query.clone();
         async move {
             let p = registry.get(pid)?;
-            let tracks = p.search(&q).await.ok()?;
-            Some((order, pid, label, tracks))
+            match p.search(&q).await {
+                Ok(tracks) => {
+                    if let Some(h) = health {
+                        h.record_success(pid);
+                    }
+                    Some((order, pid, label, tracks))
+                }
+                Err(e) => {
+                    if let Some(h) = health {
+                        h.record_error(pid, e.to_string());
+                    }
+                    None
+                }
+            }
         }
     }));
     let Ok(results) = tokio::time::timeout(SEARCH_DEADLINE, search_all).await else {
@@ -262,6 +284,7 @@ pub async fn resolve_fallback(
     media: &Media,
     registry: &ProviderRegistry,
     cache: &FallbackCache,
+    health: &super::health::ProviderHealth,
     settings: &Settings,
     track: &Track,
     quality: &str,
@@ -275,7 +298,7 @@ pub async fn resolve_fallback(
         return Err(MediaError::Unavailable);
     }
     let providers = fallback_providers(track, settings);
-    let matches = find_matches(registry, &providers, track).await;
+    let matches = find_matches_with_health(registry, &providers, track, Some(health)).await;
     for m in matches {
         if let Ok(resolved) = media.resolve(&m.track.id, quality).await {
             return Ok((resolved, m.label));
@@ -526,7 +549,9 @@ mod tests {
             ..Default::default()
         };
         let orig = mk_track("dQw4w9WgXcQ", "Midnight City", "M83", 243_000);
-        let _ = resolve_fallback(&media, &registry, &cache, &settings, &orig, "high").await;
+        let health = super::super::health::ProviderHealth::new();
+        let _ =
+            resolve_fallback(&media, &registry, &cache, &health, &settings, &orig, "high").await;
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert_eq!(orig.id, "dQw4w9WgXcQ");
         assert!(!root.join("cache").join("dQw4w9WgXcQ.audio").exists());

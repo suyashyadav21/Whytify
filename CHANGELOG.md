@@ -10,6 +10,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Pluggable `MusicProvider` trait and ID router supporting YouTube Music, SoundCloud, local files, Audius, Jamendo (user Client ID), and Internet Archive (all opt-in, off by default).
 - Generalized provider fallback when a primary stream fails (SoundCloud first, then enabled providers, capped at 2 providers under a 4s deadline with strict similarity/variant-marker checks).
+- Per-provider health indicator (`ProviderHealth`) in Settings showing each provider's status (Idle, Healthy with last success time, or last error).
 
 ## [0.2.6] - 2026-11-30
 
