@@ -715,6 +715,7 @@
   "sort.duration": "Duration",
   "sort.label": "Sort by",
   "sort.title": "Title",
+  "source.local": "Local",
   "spotify.account": "Spotify account",
   "spotify.client_id": "Spotify Client ID",
   "spotify.error.client_id": "Enter the 32-character Client ID of your Spotify app.",

@@ -715,6 +715,7 @@
   "sort.duration": "Süre",
   "sort.label": "Sırala",
   "sort.title": "Ad",
+  "source.local": "Local",
   "spotify.account": "Spotify hesabı",
   "spotify.client_id": "Spotify Client ID",
   "spotify.error.client_id": "Spotify uygulamanızın 32 karakterlik Client ID'sini girin.",

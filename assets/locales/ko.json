@@ -715,6 +715,7 @@
   "sort.duration": "길이",
   "sort.label": "정렬",
   "sort.title": "제목",
+  "source.local": "Local",
   "spotify.account": "Spotify 계정",
   "spotify.client_id": "Spotify 클라이언트 ID",
   "spotify.error.client_id": "Spotify 앱의 32자리 클라이언트 ID를 입력하세요.",

@@ -232,4 +232,18 @@ mod tests {
             assert!(s.iter().all(|x| !x.trim().is_empty()));
         }
     }
+
+    #[test]
+    fn songs_tab_counts_provider_sections_without_youtube_results() {
+        let r = SearchResults {
+            tracks: vec![],
+            provider_sections: vec![("Audius".into(), vec![Track::default(), Track::default()])],
+            ..Default::default()
+        };
+        assert_eq!(Tab::Songs.count(&r), 2);
+        assert_eq!(Tab::SoundCloud.count(&r), 0);
+        let done = Phase::Done(Arc::new(r));
+        assert!(!done.shows_no_results(Tab::Songs));
+        assert!(done.shows_no_results(Tab::SoundCloud));
+    }
 }

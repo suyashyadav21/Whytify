@@ -146,6 +146,9 @@ pub fn TrackList(
     /// Offer a sort menu above the list (display only; dragging to reorder pauses while sorted).
     #[props(default)]
     sortable: bool,
+    /// Show source pills for every provider (including YouTube Music, used in search results).
+    #[props(default)]
+    show_all_sources: bool,
 ) -> Element {
     let mut sort = use_signal(SortBy::default);
     let order = super::sort::order(&tracks, sort());
@@ -382,6 +385,7 @@ pub fn TrackList(
                                 count: len,
                                 show_album,
                                 extra: extra_text,
+                                show_all_sources,
                                 reorderable,
                                 removable,
                                 dragging: drag_from() == Some(i),

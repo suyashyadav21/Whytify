@@ -715,6 +715,7 @@
   "sort.duration": "时长",
   "sort.label": "排序方式",
   "sort.title": "标题",
+  "source.local": "Local",
   "spotify.account": "Spotify 账户",
   "spotify.client_id": "Spotify 客户端 ID",
   "spotify.error.client_id": "请输入你的 Spotify 应用的 32 位客户端 ID。",

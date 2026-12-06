@@ -739,6 +739,7 @@
   "sort.duration": "Длительность",
   "sort.label": "Сортировка",
   "sort.title": "Название",
+  "source.local": "Local",
   "spotify.account": "Аккаунт Spotify",
   "spotify.client_id": "Client ID Spotify",
   "spotify.error.client_id": "Введите 32-символьный Client ID вашего приложения Spotify.",

@@ -739,6 +739,7 @@
   "sort.duration": "Тривалість",
   "sort.label": "Сортування",
   "sort.title": "Назва",
+  "source.local": "Local",
   "spotify.account": "Обліковий запис Spotify",
   "spotify.client_id": "Client ID Spotify",
   "spotify.error.client_id": "Введіть 32-символьний Client ID вашого застосунку Spotify.",

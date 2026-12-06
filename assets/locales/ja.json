@@ -715,6 +715,7 @@
   "sort.duration": "長さ",
   "sort.label": "並べ替え",
   "sort.title": "タイトル",
+  "source.local": "Local",
   "spotify.account": "Spotify アカウント",
   "spotify.client_id": "Spotify クライアント ID",
   "spotify.error.client_id": "Spotify アプリの 32 文字のクライアント ID を入力してください。",

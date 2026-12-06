@@ -173,13 +173,16 @@ fn ResultsBody(tab: Tab, phase: Phase, on_retry: EventHandler<()>) -> Element {
         Phase::Done(results) => match tab {
             Tab::Songs | Tab::SoundCloud => rsx! {
                 if !results.tracks.is_empty() {
-                    TrackList { tracks: results.tracks.clone(), label: t(tab.label_key()), similar_after: tab == Tab::Songs }
+                    if tab == Tab::Songs && !results.provider_sections.is_empty() {
+                        h3 { class: "mb-2 text-base font-semibold text-fg", "YouTube Music" }
+                    }
+                    TrackList { tracks: results.tracks.clone(), label: t(tab.label_key()), similar_after: tab == Tab::Songs, show_all_sources: true }
                 }
                 if tab == Tab::Songs {
                     for (source, tracks) in results.provider_sections.iter() {
                         div { key: "{source}", class: "mt-6",
                             h3 { class: "mb-2 text-base font-semibold text-fg", "{source}" }
-                            TrackList { tracks: tracks.clone(), label: source.to_string(), similar_after: false }
+                            TrackList { tracks: tracks.clone(), label: source.to_string(), similar_after: false, show_all_sources: true }
                         }
                     }
                 }

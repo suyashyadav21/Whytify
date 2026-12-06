@@ -142,7 +142,10 @@ fn NowRow(entry: QueueEntry, playing: bool) -> Element {
             "aria-current": "true",
             CoverThumb { src: cover_src(&entry), size: 44u32 }
             div { class: "min-w-0 flex-1",
-                p { class: "truncate text-sm font-semibold text-accent-text", "{entry.track.title}" }
+                p { class: "flex min-w-0 items-center gap-1.5 text-sm font-semibold text-accent-text",
+                    span { class: "truncate", "{entry.track.title}" }
+                    crate::features::tracks::row::SourcePill { id: entry.track.id.to_string(), include_youtube: false }
+                }
                 p { class: "truncate text-xs text-muted", "{artists}" }
             }
             span { class: "text-xs tabular-nums text-muted", {format_time(entry.track.duration_ms as f64 / 1000.0)} }
@@ -182,7 +185,10 @@ fn QueueRow(entry: QueueEntry, first: bool, last: bool) -> Element {
                 onclick: move |_| ctl::play_uid(uid),
                 CoverThumb { src: cover_src(&entry), size: 44u32 }
                 div { class: "min-w-0 flex-1",
-                    p { class: "truncate text-sm font-semibold text-fg", title: "{title}", "{title}" }
+                    p { class: "flex min-w-0 items-center gap-1.5 text-sm font-semibold text-fg", title: "{title}",
+                        span { class: "truncate", "{title}" }
+                        crate::features::tracks::row::SourcePill { id: entry.track.id.to_string(), include_youtube: false }
+                    }
                     p { class: "truncate text-xs text-muted", title: "{artists}", "{artists}" }
                 }
                 span { class: "text-xs tabular-nums text-muted", "{duration}" }

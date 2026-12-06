@@ -715,6 +715,7 @@
   "sort.duration": "Durasi",
   "sort.label": "Urutkan",
   "sort.title": "Judul",
+  "source.local": "Local",
   "spotify.account": "Akun Spotify",
   "spotify.client_id": "Client ID Spotify",
   "spotify.error.client_id": "Masukkan Client ID 32 karakter dari aplikasi Spotify Anda.",

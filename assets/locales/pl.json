@@ -739,6 +739,7 @@
   "sort.duration": "Czas trwania",
   "sort.label": "Sortuj według",
   "sort.title": "Tytuł",
+  "source.local": "Local",
   "spotify.account": "Konto Spotify",
   "spotify.client_id": "Client ID Spotify",
   "spotify.error.client_id": "Wpisz 32-znakowy Client ID swojej aplikacji Spotify.",

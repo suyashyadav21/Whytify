@@ -5,6 +5,7 @@ use dioxus::prelude::*;
 use super::actions::{open_album, open_artist};
 use super::menu::{MenuExtras, TrackMenuItems};
 use super::state::toggle_like;
+use crate::backend::provider::{route_id, ProviderId};
 use crate::i18n::{t, t_args};
 use crate::model::Track;
 use crate::ui::{ContextMenu, Cover, DropdownMenu, Icon, IconButton, IconButtonSize, MenuAlign};
@@ -28,6 +29,32 @@ pub fn Equalizer(#[props(default)] paused: bool) -> Element {
             i {}
             i {}
             i {}
+        }
+    }
+}
+
+/// Human-readable source label for a track id. Returns `None` for YouTube when `include_youtube`
+/// is `false` (library, playlists, queue) so only search results pill every row.
+pub fn source_label(id: &str, include_youtube: bool) -> Option<String> {
+    match route_id(id)? {
+        ProviderId::YouTube => {
+            include_youtube.then(|| ProviderId::YouTube.display_name().to_owned())
+        }
+        ProviderId::Local => Some(t("source.local")),
+        other => Some(other.display_name().to_owned()),
+    }
+}
+
+#[component]
+pub fn SourcePill(id: String, #[props(default)] include_youtube: bool) -> Element {
+    let Some(label) = source_label(&id, include_youtube) else {
+        return rsx! {};
+    };
+    rsx! {
+        span {
+            class: "max-w-28 flex-none truncate rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted",
+            title: "{label}",
+            "{label}"
         }
     }
 }
@@ -87,6 +114,7 @@ pub fn TrackRow(
     /// Text for the optional extra column (e.g. the time a song was played).
     #[props(default)]
     extra: Option<String>,
+    #[props(default)] show_all_sources: bool,
     #[props(default)] reorderable: bool,
     #[props(default)] removable: bool,
     /// Saved for offline listening: a small mark after the title.
@@ -254,6 +282,7 @@ pub fn TrackRow(
                                     Icon { name: "download", size: 13 }
                                 }
                             }
+                            SourcePill { id: like_track.id.to_string(), include_youtube: show_all_sources }
                         }
                         p { class: "truncate text-sm text-muted", title: "{artist_names}",
                             ArtistLinks { track: artist_track }
@@ -306,12 +335,35 @@ pub fn TrackRow(
 
 #[cfg(test)]
 mod tests {
-    use super::duration_label;
+    use super::{duration_label, source_label};
 
     #[test]
     fn duration_label_formats_or_hides() {
         assert_eq!(duration_label(0), "");
         assert_eq!(duration_label(225_000), "3:45");
         assert_eq!(duration_label(3_725_000), "1:02:05");
+    }
+
+    #[test]
+    fn source_label_shows_youtube_only_when_requested() {
+        assert_eq!(source_label("dQw4w9WgXcQ", false), None);
+        assert_eq!(
+            source_label("dQw4w9WgXcQ", true).as_deref(),
+            Some("YouTube Music")
+        );
+        assert_eq!(
+            source_label("sc-12345", false).as_deref(),
+            Some("SoundCloud")
+        );
+        assert_eq!(source_label("audius-abc", false).as_deref(), Some("Audius"));
+        assert_eq!(
+            source_label("jamendo-42", false).as_deref(),
+            Some("Jamendo")
+        );
+        assert_eq!(
+            source_label("ia-item_1", false).as_deref(),
+            Some("Internet Archive")
+        );
+        assert_eq!(source_label("local-abc", false).as_deref(), Some("Local"));
     }
 }
