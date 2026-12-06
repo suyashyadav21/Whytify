@@ -592,6 +592,8 @@
   "settings.playback.output_device": "Output device",
   "settings.playback.output_device.default": "System default",
   "settings.playback.output_device.help": "Choose which speakers or headphones Whytify plays through.",
+  "settings.playback.output_device.open_sound": "Open Sound settings",
+  "settings.playback.output_device.windows_note": "Windows controls the output device.",
   "settings.playback.pause_on_device_change": "Kulaklık çıkarılınca duraklat",
   "settings.playback.pause_on_device_change.help": "Kulaklık ya da hoparlör değişince müzik durur.",
   "settings.playback.quality": "Ses kalitesi",

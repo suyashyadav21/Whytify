@@ -27,6 +27,7 @@
   var lastTime = 0;
   var outputs = -1;
   var selectedOutput = '';
+  var debugDevices = false;
   var abLoop = null;
   var abRaf = 0;
 
@@ -108,6 +109,14 @@
   function refreshDevices(checkLoss) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve();
     return navigator.mediaDevices.enumerateDevices().then(function (list) {
+      if (debugDevices) {
+        send({
+          t: 'debug_devices',
+          raw: list.map(function (d) {
+            return { kind: d.kind, hasId: !!d.deviceId, hasLabel: !!d.label };
+          })
+        });
+      }
       var outs = window.owAudioDevices ? window.owAudioDevices.normalizeOutputs(list) : [];
       send({ t: 'devices', list: outs });
       if (checkLoss) {
@@ -174,7 +183,7 @@
         case 'seek': try { a.currentTime = Math.max(0, m.pos); } catch (e) { /* ignore */ } time(true); break;
         case 'volume': a.volume = Math.min(1, Math.max(0, m.v)); store('ow.volume', a.volume); break;
         case 'mute': a.muted = !!m.on; store('ow.muted', a.muted); break;
-        case 'hello': volume(); refreshDevices(false); break;
+        case 'hello': debugDevices = !!m.debug; volume(); refreshDevices(false); break;
         case 'output': setOutput(m.id); break;
         case 'ab_loop': setAbLoop(m.a, m.b); break;
         case 'fx': if (window.owFx) window.owFx.apply(m); break;

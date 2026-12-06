@@ -44,6 +44,11 @@ pub fn handle_event(event: AudioEvent) {
                 engine::set_output_device("");
             }
         }
+        AudioEvent::DebugDevices { raw } => {
+            #[cfg(debug_assertions)]
+            eprintln!("AUDIO enumerateDevices raw: {raw:?}");
+            let _ = raw;
+        }
         AudioEvent::DeviceLost => {
             let s = store::settings().get();
             if s.pause_on_device_change {

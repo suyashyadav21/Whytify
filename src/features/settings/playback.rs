@@ -94,29 +94,46 @@ pub fn Playback(settings: Arc<Settings>, on_change: EventHandler<SettingsChange>
             Row { label: t("settings.playback.output_device"), help: t("settings.playback.output_device.help"),
                 {
                     let devices = OUTPUT_DEVICES.read();
-                    let mut opts = vec![SelectOption {
-                        value: String::new(),
-                        label: t("settings.playback.output_device.default"),
-                        icon: Some("audio-lines".into()),
-                        image: None,
-                    }];
-                    for d in devices.iter() {
-                        opts.push(SelectOption {
-                            value: d.id.clone(),
-                            label: d.label.clone(),
-                            icon: None,
+                    if devices.len() < 2 {
+                        rsx! {
+                            div { class: "flex flex-wrap items-center gap-3",
+                                span { class: "text-sm text-muted", {t("settings.playback.output_device.windows_note")} }
+                                Button {
+                                    variant: ButtonVariant::Secondary,
+                                    size: ButtonSize::Sm,
+                                    icon: "external-link",
+                                    onclick: move |_| {
+                                        let _ = open::that("ms-settings:sound");
+                                    },
+                                    {t("settings.playback.output_device.open_sound")}
+                                }
+                            }
+                        }
+                    } else {
+                        let mut opts = vec![SelectOption {
+                            value: String::new(),
+                            label: t("settings.playback.output_device.default"),
+                            icon: Some("audio-lines".into()),
                             image: None,
-                        });
-                    }
-                    rsx! {
-                        Select {
-                            options: opts,
-                            value: settings.output_device.clone(),
-                            aria_label: t("settings.playback.output_device"),
-                            on_change: move |v: String| {
-                                engine::set_output_device(&v);
-                                on_change.call(SettingsChange::OutputDevice(v));
-                            },
+                        }];
+                        for d in devices.iter() {
+                            opts.push(SelectOption {
+                                value: d.id.clone(),
+                                label: d.label.clone(),
+                                icon: None,
+                                image: None,
+                            });
+                        }
+                        rsx! {
+                            Select {
+                                options: opts,
+                                value: settings.output_device.clone(),
+                                aria_label: t("settings.playback.output_device"),
+                                on_change: move |v: String| {
+                                    engine::set_output_device(&v);
+                                    on_change.call(SettingsChange::OutputDevice(v));
+                                },
+                            }
                         }
                     }
                 }

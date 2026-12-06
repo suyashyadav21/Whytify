@@ -222,6 +222,9 @@ fn ShortcutsButton() -> Element {
 #[component]
 fn OutputDeviceButton() -> Element {
     let devices = OUTPUT_DEVICES.read().clone();
+    if devices.len() < 2 {
+        return rsx! {};
+    }
     let current = store::settings().get().output_device.clone();
     rsx! {
         DropdownMenu {

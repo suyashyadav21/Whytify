@@ -57,6 +57,9 @@ pub enum AudioEvent {
     Devices {
         list: Vec<AudioDevice>,
     },
+    DebugDevices {
+        raw: Vec<serde_json::Value>,
+    },
     DeviceLost,
     /// The sound effects could not start (Web Audio or the pitch worklet is unavailable).
     FxFailed,
@@ -71,6 +74,7 @@ impl AudioEvent {
             | AudioEvent::Error { g, .. } => Some(*g),
             AudioEvent::Vol { .. }
             | AudioEvent::Devices { .. }
+            | AudioEvent::DebugDevices { .. }
             | AudioEvent::DeviceLost
             | AudioEvent::FxFailed => None,
         }
@@ -114,7 +118,7 @@ fn cmd(value: serde_json::Value) {
 /// Call once, from a long-lived component (the player bar).
 pub async fn run_events(mut handler: impl FnMut(AudioEvent)) {
     let mut eval = document::eval(&format!("{AUDIO_JS}\n{}", super::effects::SCRIPTS));
-    cmd(json!({ "c": "hello" }));
+    cmd(json!({ "c": "hello", "debug": cfg!(debug_assertions) }));
     let saved_output = crate::store::settings().get().output_device.clone();
     if !saved_output.is_empty() {
         set_output_device(&saved_output);

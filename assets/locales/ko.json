@@ -592,6 +592,8 @@
   "settings.playback.output_device": "Output device",
   "settings.playback.output_device.default": "System default",
   "settings.playback.output_device.help": "Choose which speakers or headphones Whytify plays through.",
+  "settings.playback.output_device.open_sound": "Open Sound settings",
+  "settings.playback.output_device.windows_note": "Windows controls the output device.",
   "settings.playback.pause_on_device_change": "헤드폰 연결이 끊기면 일시정지",
   "settings.playback.pause_on_device_change.help": "헤드폰이나 스피커가 바뀌면 음악이 멈춰요.",
   "settings.playback.quality": "음질",
