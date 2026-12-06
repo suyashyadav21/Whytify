@@ -108,6 +108,7 @@ pub(crate) fn parse_lookup(v: &Value) -> SpotifyPlaylist {
         name,
         tracks,
         complete: true,
+        rest_failed: false,
     }
 }
 
@@ -154,6 +155,7 @@ pub(crate) fn parse_playlist_page(html: &str) -> Result<SpotifyPlaylist, ImportE
         name,
         tracks,
         complete: true,
+        rest_failed: false,
     })
 }
 

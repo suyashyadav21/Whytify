@@ -122,6 +122,8 @@ pub enum ImportError {
     Truncated {
         limit: usize,
     },
+    /// Spotify's pathfinder endpoint failed to return the remaining tracks after retries.
+    SpotifyRestFailed,
     /// The source page had an unexpected layout.
     Unreadable,
     /// A share link whose list no relay has any more.
@@ -136,6 +138,7 @@ impl Coded for ImportError {
             Self::Offline => "import.error.offline",
             Self::NothingMatched => "import.error.nothing_matched",
             Self::Truncated { .. } => "import.error.truncated",
+            Self::SpotifyRestFailed => "import.error.spotify_rest_failed",
             Self::Unreadable => "import.error.unreadable",
             Self::ShareGone => "share.error.not_found",
         }

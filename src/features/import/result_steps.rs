@@ -6,7 +6,9 @@ use super::flow::{Ctx, Outcome};
 use super::state::Kind;
 use crate::backend::error::{Coded, ImportError};
 use crate::i18n::{t, t_args, t_count};
-use crate::ui::{Banner, BannerKind, Cover, Icon, ProgressBar, TextInput};
+use crate::ui::{
+    Banner, BannerKind, Button, ButtonSize, ButtonVariant, Cover, Icon, ProgressBar, TextInput,
+};
 
 fn truncation_text(w: &ImportError) -> String {
     w.user_message()
@@ -40,7 +42,23 @@ pub fn PreviewStep(ctx: Ctx) -> Element {
                 }
             }
             if let Some(w) = preview.warning.as_ref() {
-                Banner { kind: BannerKind::Warning, {truncation_text(w)} }
+                Banner { kind: BannerKind::Warning,
+                    div { class: "flex flex-wrap items-center justify-between gap-2",
+                        span { {truncation_text(w)} }
+                        if matches!(w, ImportError::SpotifyRestFailed) {
+                            Button {
+                                variant: ButtonVariant::Secondary,
+                                size: ButtonSize::Sm,
+                                icon: "refresh-cw",
+                                onclick: move |_| {
+                                    ctx.back();
+                                    ctx.submit();
+                                },
+                                {t("import.try_again")}
+                            }
+                        }
+                    }
+                }
             }
             p { class: "text-sm text-muted", {t("import.preview.nothing_saved")} }
         }

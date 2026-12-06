@@ -48,9 +48,15 @@ pub struct ImportResult {
 }
 
 fn truncation(list: &SpotifyPlaylist) -> Option<ImportError> {
-    (!list.complete).then_some(ImportError::Truncated {
-        limit: list.tracks.len(),
-    })
+    if list.complete {
+        None
+    } else if list.rest_failed {
+        Some(ImportError::SpotifyRestFailed)
+    } else {
+        Some(ImportError::Truncated {
+            limit: list.tracks.len(),
+        })
+    }
 }
 
 pub(super) fn prepare_spotify(list: SpotifyPlaylist) -> Result<PreparedImport, ImportError> {
@@ -183,6 +189,7 @@ mod tests {
             name: "List".into(),
             tracks: (0..n).map(want).collect(),
             complete: n < SPOTIFY_EMBED_LIMIT,
+            rest_failed: false,
         }
     }
 

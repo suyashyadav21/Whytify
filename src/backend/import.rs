@@ -49,6 +49,8 @@ pub struct SpotifyPlaylist {
     pub tracks: Vec<SpotifyTrack>,
     /// Every track of the list was read (false: cut at the embed limit or [`MAX_TRACKS`]).
     pub complete: bool,
+    /// True when the embed token existed and pathfinder failed to return the rest.
+    pub rest_failed: bool,
 }
 
 pub(crate) fn spotify_id(s: &str) -> Option<String> {
@@ -231,6 +233,7 @@ pub fn parse_spotify_embed(html: &str) -> Result<SpotifyPlaylist, ImportError> {
         name,
         tracks,
         complete,
+        rest_failed: false,
     })
 }
 
@@ -290,6 +293,8 @@ pub(crate) async fn fetch_spotify_from(
         return Ok(list);
     }
     let Some(token) = spotify_pages::embed_token(&html) else {
+        #[cfg(debug_assertions)]
+        eprintln!("import spotify: embed_token missing for playlist {id}");
         return Ok(list);
     };
     Ok(spotify_pages::read_on(http()?, pathfinder, &token, &id, list).await)

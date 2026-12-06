@@ -181,6 +181,7 @@ pub async fn tracks(
         name,
         tracks,
         complete,
+        rest_failed: false,
     })
 }
 
