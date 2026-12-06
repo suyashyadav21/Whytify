@@ -14,6 +14,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Source pills on search result rows (and non-YouTube tracks in queue/library/playlists), with `"YouTube Music"` section grouping when provider sections are present.
 - Audio output-device picker in Settings > Playback and the player bar, with automatic fallback to the system default when the selected device disconnects.
 - A–B loop (`B` shortcut and player-bar indicator) with precise JS-bridge loop-back and automatic reset on track change.
+- Parametric EQ mode (up to 8 bands with Low/Peak/High filters, frequency, Q, preamp, saveable curves, and automatic clipping guard).
 
 ## [0.2.6] - 2026-11-30
 

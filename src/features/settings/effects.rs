@@ -100,6 +100,29 @@ pub fn EffectsCard(settings: Arc<Settings>, on_change: EventHandler<SettingsChan
                     }
                 }
             }
+            Row { label: t("fx.eq"),
+                SegmentedControl {
+                    items: vec![
+                        TabItem::new("graphic", t("fx.eq.mode.graphic")),
+                        TabItem::new("parametric", t("fx.eq.mode.parametric")),
+                    ],
+                    value: match settings.fx_eq_mode {
+                        crate::store::settings::EqMode::Graphic => "graphic",
+                        crate::store::settings::EqMode::Parametric => "parametric",
+                    },
+                    group: "settings-eq-mode",
+                    class: "ow-seg",
+                    aria_label: t("fx.eq"),
+                    on_change: move |v: String| {
+                        let m = if v == "parametric" {
+                            crate::store::settings::EqMode::Parametric
+                        } else {
+                            crate::store::settings::EqMode::Graphic
+                        };
+                        on_change.call(SettingsChange::FxEqMode(m));
+                    },
+                }
+            }
             Row { label: t("fx.fade"), stack: true,
                 div { class: "w-full",
                     SliderRow {

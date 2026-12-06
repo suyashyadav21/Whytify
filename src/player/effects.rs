@@ -18,7 +18,8 @@ use serde_json::{json, Value};
 use super::controller::{self, Status};
 use super::{engine, media_keys};
 use crate::store::settings::{
-    clamp_eq, EQ_BANDS, EQ_MAX_DB, FX_BASS_MAX_DB, FX_DRIVE_MAX, FX_FADE_MAX, FX_MIX_MAX,
+    clamp_eq, EqMode, PeqBand, EQ_BANDS, EQ_MAX_DB, FX_BASS_MAX_DB, FX_DRIVE_MAX, FX_FADE_MAX,
+    FX_MIX_MAX, PEQ_BANDS_MAX,
 };
 use crate::store::{self, ReverbPreset, Settings, SettingsChange};
 
@@ -71,6 +72,13 @@ pub struct Fx {
     pub bass: u8,
     /// Equalizer gains in dB (see [`EQ_FREQS`]).
     pub eq: [i8; EQ_BANDS],
+    /// Graphic 10-band vs Parametric EQ.
+    pub eq_mode: EqMode,
+    /// Parametric EQ preamp in dB (-12..=12).
+    pub peq_preamp: i8,
+    /// Parametric EQ bands (first `peq_len` are active).
+    pub peq_bands: [PeqBand; PEQ_BANDS_MAX],
+    pub peq_len: usize,
     /// Distortion in percent.
     pub drive: u8,
     /// Loudness levelling.
@@ -92,6 +100,10 @@ impl Default for Fx {
             mix: store::settings::DEFAULT_FX_MIX,
             bass: 0,
             eq: [0; EQ_BANDS],
+            eq_mode: EqMode::Graphic,
+            peq_preamp: 0,
+            peq_bands: [PeqBand::DEFAULT; PEQ_BANDS_MAX],
+            peq_len: 0,
             drive: 0,
             level: false,
             fade: 0,
@@ -125,6 +137,10 @@ impl Fx {
             mix: s.fx_reverb_mix.min(FX_MIX_MAX),
             bass: s.fx_bass_db.min(FX_BASS_MAX_DB),
             eq: clamp_eq(s.fx_eq),
+            eq_mode: s.fx_eq_mode,
+            peq_preamp: s.fx_peq_preamp_db.clamp(-EQ_MAX_DB, EQ_MAX_DB),
+            peq_bands: pack_peq(&s.fx_peq_bands).0,
+            peq_len: pack_peq(&s.fx_peq_bands).1,
             drive: s.fx_drive.min(FX_DRIVE_MAX),
             level: s.fx_level,
             fade: s.fx_fade.min(FX_FADE_MAX),
@@ -204,6 +220,35 @@ impl Fx {
         Self { eq, ..self }
     }
 
+    pub fn with_eq_mode(self, eq_mode: EqMode) -> Self {
+        Self { eq_mode, ..self }
+    }
+
+    pub fn with_peq_preamp(self, db: f64) -> Self {
+        if db.is_nan() {
+            return self;
+        }
+        Self {
+            peq_preamp: db
+                .round()
+                .clamp(-f64::from(EQ_MAX_DB), f64::from(EQ_MAX_DB)) as i8,
+            ..self
+        }
+    }
+
+    pub fn with_peq_bands(self, bands: &[PeqBand]) -> Self {
+        let (peq_bands, peq_len) = pack_peq(bands);
+        Self {
+            peq_bands,
+            peq_len,
+            ..self
+        }
+    }
+
+    pub fn peq_slice(&self) -> &[PeqBand] {
+        &self.peq_bands[..self.peq_len.min(PEQ_BANDS_MAX)]
+    }
+
     pub fn with_drive(self, drive: f64) -> Self {
         if drive.is_nan() {
             return self;
@@ -252,13 +297,22 @@ impl Fx {
         self.reverb != ReverbPreset::Off && self.mix > 0
     }
 
+    fn eq_neutral(&self) -> bool {
+        match self.eq_mode {
+            EqMode::Graphic => self.eq == [0; EQ_BANDS],
+            EqMode::Parametric => {
+                self.peq_preamp == 0 && self.peq_slice().iter().all(|b| b.gain_db == 0)
+            }
+        }
+    }
+
     /// No effect colours the sound (what the effects button's dot and Reset are about).
     pub fn sounds_plain(&self) -> bool {
         self.speed == 1.0
             && self.effective_pitch().abs() < 1e-9
             && !self.reverb_active()
             && self.bass == 0
-            && self.eq == [0; EQ_BANDS]
+            && self.eq_neutral()
             && self.drive == 0
     }
 
@@ -269,6 +323,18 @@ impl Fx {
 
     /// Message for `assets/fx.js`.
     pub fn to_message(self) -> Value {
+        let peq: Vec<Value> = self
+            .peq_slice()
+            .iter()
+            .map(|b| {
+                json!({
+                    "type": b.filter_type.id(),
+                    "freq": b.freq_hz,
+                    "gain": b.gain_db,
+                    "q": f64::from(b.q_x10) / 10.0,
+                })
+            })
+            .collect();
         json!({
             "c": "fx",
             "speed": self.speed,
@@ -279,11 +345,23 @@ impl Fx {
             "mix": f64::from(self.mix) / 100.0,
             "bass": f64::from(self.bass),
             "eq": self.eq,
+            "eqMode": match self.eq_mode { EqMode::Graphic => "graphic", EqMode::Parametric => "parametric" },
+            "peqPreamp": self.peq_preamp,
+            "peqBands": peq,
             "drive": f64::from(self.drive) / 100.0,
             "level": self.level,
             "fade": self.fade,
         })
     }
+}
+
+pub fn pack_peq(bands: &[PeqBand]) -> ([PeqBand; PEQ_BANDS_MAX], usize) {
+    let mut arr = [PeqBand::default(); PEQ_BANDS_MAX];
+    let len = bands.len().min(PEQ_BANDS_MAX);
+    for (i, b) in bands.iter().take(len).enumerate() {
+        arr[i] = b.sanitize();
+    }
+    (arr, len)
 }
 
 /// A one-tap combination. `key` is the i18n key of its name.
@@ -314,6 +392,10 @@ const fn quick(
             mix,
             bass,
             eq: [0; EQ_BANDS],
+            eq_mode: EqMode::Graphic,
+            peq_preamp: 0,
+            peq_bands: [PeqBand::DEFAULT; PEQ_BANDS_MAX],
+            peq_len: 0,
             drive: 0,
             level: false,
             fade: 0,
@@ -445,6 +527,9 @@ fn remember(fx: &Fx) {
             .apply(SettingsChange::FxBassDb(fx.bass))
             .apply(SettingsChange::FxLinked(fx.linked))
             .apply(SettingsChange::FxEq(fx.eq))
+            .apply(SettingsChange::FxEqMode(fx.eq_mode))
+            .apply(SettingsChange::FxPeqPreampDb(fx.peq_preamp))
+            .apply(SettingsChange::FxPeqBands(fx.peq_slice().to_vec()))
             .apply(SettingsChange::FxDrive(fx.drive))
             .apply(SettingsChange::FxLevel(fx.level))
             .apply(SettingsChange::FxFade(fx.fade))
@@ -479,4 +564,28 @@ pub fn refresh_overlay(position: f64) {
 #[cfg(all(test, private_tests))]
 mod tests {
     include!("effects_tests.rs");
+}
+
+#[cfg(test)]
+mod peq_tests {
+    use super::*;
+    use crate::store::settings::PeqType;
+
+    #[test]
+    fn parametric_eq_neutral_bypass_and_message() {
+        let fx = Fx::default().with_eq_mode(EqMode::Parametric);
+        assert!(fx.is_neutral());
+        let boosted = fx.with_peq_preamp(4.0).with_peq_bands(&[PeqBand {
+            filter_type: PeqType::LowShelf,
+            freq_hz: 80,
+            gain_db: 6,
+            q_x10: 7,
+        }]);
+        assert!(!boosted.is_neutral());
+        let msg = boosted.to_message();
+        assert_eq!(msg["eqMode"], "parametric");
+        assert_eq!(msg["peqPreamp"], 4);
+        assert_eq!(msg["peqBands"][0]["type"], "lowshelf");
+        assert_eq!(msg["peqBands"][0]["freq"], 80);
+    }
 }

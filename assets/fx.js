@@ -28,7 +28,12 @@
 
   var C = window.owFxCurves;
   var FLAT = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-  var want = { speed: 1, pitch: 0, linked: false, reverb: 'off', mix: 0.3, bass: 0, eq: FLAT, drive: 0, level: false, fade: 0 };
+  var PEQ_MAX = 8;
+  var want = {
+    speed: 1, pitch: 0, linked: false, reverb: 'off', mix: 0.3, bass: 0,
+    eq: FLAT, eqMode: 'graphic', peqPreamp: 0, peqBands: [],
+    drive: 0, level: false, fade: 0
+  };
   var vizOn = false, vizRunning = false;
   var levelTimer = 0, levelDb = null;
   var g = null;             /* the graph, once built */
@@ -40,9 +45,13 @@
 
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
   function flat(eq) { return eq.every(function (v) { return v === 0; }); }
+  function peqFlat(s) {
+    return (s.peqPreamp || 0) === 0 && (!s.peqBands || s.peqBands.every(function (b) { return !b || b.gain === 0; }));
+  }
+  function eqNeutral(s) { return s.eqMode === 'parametric' ? peqFlat(s) : flat(s.eq); }
   function neutral(s) {
     return s.speed === 1 && s.pitch === 0 && (s.reverb === 'off' || s.mix <= 0) && s.bass <= 0 &&
-      flat(s.eq) && s.drive <= 0 && !s.level && s.fade <= 0;
+      eqNeutral(s) && s.drive <= 0 && !s.level && s.fade <= 0;
   }
   function fail(why) {
     failed = true;
@@ -70,11 +79,15 @@
         dry: ctx.createGain(), conv: ctx.createConvolver(), wet: ctx.createGain(),
         master: ctx.createGain(), analyser: ctx.createAnalyser(), stretch: null,
         eq: C.EQ_FREQS.map(function () { return ctx.createBiquadFilter(); }),
+        preamp: ctx.createGain(),
+        peq: Array.from({ length: PEQ_MAX }, function () { return ctx.createBiquadFilter(); }),
+        guard: ctx.createGain(),
         drive: ctx.createWaveShaper(), makeup: ctx.createGain(),
         level: ctx.createGain(), meter: ctx.createAnalyser()
       };
       n.bass.type = 'lowshelf'; n.bass.frequency.value = BASS_HZ; n.bass.gain.value = 0;
       n.eq.forEach(function (f, i) { f.type = C.eqType(i); f.frequency.value = C.EQ_FREQS[i]; f.Q.value = 1.4; f.gain.value = 0; });
+      n.peq.forEach(function (f) { f.type = 'peaking'; f.frequency.value = 1000; f.Q.value = 1.4; f.gain.value = 0; });
       n.drive.oversample = '4x';
       n.meter.fftSize = 2048;
       n.analyser.fftSize = 2048;
@@ -113,17 +126,26 @@
   function wire(n, s, stretchOn) {
     var t = n.ctx.currentTime, reverbOn = s.reverb !== 'off' && s.mix > 0;
     var driveOn = s.drive > 0;
-    var colour = !(s.speed === 1 && s.pitch === 0 && !reverbOn && s.bass <= 0 && flat(s.eq) && !driveOn && !s.level);
-    var shape = (colour || stretchOn ? 'fx' : 'straight') + (stretchOn ? '+st' : '') + (reverbOn ? '+rv' : '') + (driveOn ? '+dr' : '');
+    var peqOn = s.eqMode === 'parametric';
+    var peqLen = peqOn ? Math.min(PEQ_MAX, (s.peqBands && s.peqBands.length) || 0) : 0;
+    var colour = !(s.speed === 1 && s.pitch === 0 && !reverbOn && s.bass <= 0 && eqNeutral(s) && !driveOn && !s.level);
+    var shape = (colour || stretchOn ? 'fx' : 'straight') + (peqOn ? '+peq' + peqLen : '') + (stretchOn ? '+st' : '') + (reverbOn ? '+rv' : '') + (driveOn ? '+dr' : '');
     if (shape !== n.shape) {                   /* rewire only when the topology changes (no clicks while dragging) */
       n.shape = shape;
-      [n.src, n.bass, n.pre, n.dry, n.conv, n.wet, n.master, n.drive, n.makeup, n.level].concat(n.eq)
+      [n.src, n.bass, n.pre, n.dry, n.conv, n.wet, n.master, n.drive, n.makeup, n.level, n.preamp, n.guard].concat(n.eq, n.peq)
         .forEach(function (x) { try { x.disconnect(); } catch (e) { /* not connected */ } });
       if (n.stretch) { try { n.stretch.disconnect(); } catch (e) { /* not connected */ } }
-      if (shape === 'straight') {              /* nothing to do: straight through */
+      if (shape.indexOf('straight') === 0 && !peqOn && !stretchOn && !reverbOn && !driveOn) {
         n.src.connect(n.master);
       } else {
-        var chain = [n.src, n.bass].concat(n.eq);
+        var chain = [n.src, n.bass];
+        if (peqOn) {
+          chain.push(n.preamp);
+          for (var pi = 0; pi < peqLen; pi++) chain.push(n.peq[pi]);
+          chain.push(n.guard);
+        } else {
+          chain = chain.concat(n.eq);
+        }
         if (driveOn) chain.push(n.drive, n.makeup);
         if (stretchOn && n.stretch) chain.push(n.stretch);
         chain.push(n.pre);
@@ -137,8 +159,21 @@
       n.master.connect(n.analyser);
       n.dry.gain.value = n.wet.gain.value = 0; n.bass.gain.value = 0;   /* parameters of unplugged nodes are frozen; restart clean */
       n.eq.forEach(function (f) { f.gain.value = 0; });
+      n.peq.forEach(function (f) { f.gain.value = 0; });
     }
     n.eq.forEach(function (f, i) { f.gain.setTargetAtTime(clamp(s.eq[i] || 0, -12, 12), t, 0.02); });
+    if (peqOn) {
+      n.preamp.gain.setTargetAtTime(C.preampGain(s.peqPreamp), t, 0.02);
+      n.guard.gain.setTargetAtTime(C.peqGuardGain(s.peqPreamp, s.peqBands), t, 0.02);
+      for (var bi = 0; bi < peqLen; bi++) {
+        var b = s.peqBands[bi] || {}, f = n.peq[bi];
+        var ft = b.type === 'lowshelf' || b.type === 'highshelf' ? b.type : 'peaking';
+        if (f.type !== ft) f.type = ft;
+        f.frequency.setTargetAtTime(clamp(+b.freq || 1000, 20, 20000), t, 0.02);
+        f.Q.setTargetAtTime(clamp(+b.q || 1.4, 0.3, 10), t, 0.02);
+        f.gain.setTargetAtTime(clamp(+b.gain || 0, -12, 12), t, 0.02);
+      }
+    }
     if (driveOn && n.driveAmt !== s.drive) {
       n.driveAmt = s.drive;
       n.drive.curve = C.curve(s.drive, 2048);
@@ -164,6 +199,16 @@
       shift: clamp(+m.shift || 0, -24, 24),
       reverb: String(m.reverb || 'off'), mix: clamp(+m.mix || 0, 0, 1), bass: clamp(+m.bass || 0, 0, 12),
       eq: FLAT.map(function (_, i) { return clamp(+(m.eq && m.eq[i]) || 0, -12, 12); }),
+      eqMode: m.eqMode === 'parametric' ? 'parametric' : 'graphic',
+      peqPreamp: clamp(+m.peqPreamp || 0, -12, 12),
+      peqBands: Array.isArray(m.peqBands) ? m.peqBands.slice(0, PEQ_MAX).map(function (b) {
+        return {
+          type: b && (b.type === 'lowshelf' || b.type === 'highshelf') ? b.type : 'peaking',
+          freq: clamp(+(b && b.freq) || 1000, 20, 20000),
+          gain: clamp(+(b && b.gain) || 0, -12, 12),
+          q: clamp(+(b && b.q) || 1.4, 0.3, 10)
+        };
+      }) : [],
       drive: clamp(+m.drive || 0, 0, 1), level: !!m.level, fade: clamp(+m.fade || 0, 0, 12)
     };
     run(s);

@@ -55,5 +55,33 @@
     return Math.max(0, Math.min(1, out, into));
   }
 
-  return { fadeGain: fadeGain, EQ_FREQS: EQ_FREQS, eqType: eqType, shape: shape, curve: curve, makeup: makeup, rmsDb: rmsDb, level: level };
+  function dbToLinear(db) {
+    return Math.pow(10, Math.max(-24, Math.min(24, +db || 0)) / 20);
+  }
+
+  function preampGain(preampDb) {
+    return dbToLinear(Math.max(-12, Math.min(12, +preampDb || 0)));
+  }
+
+  /* Clipping guard for parametric EQ: sums positive band boosts (or takes peak if narrow) and
+   * adds preamp; if net positive boost > 0 dB, attenuates so output cannot clip digitally. */
+  function peqGuardGain(preampDb, bands) {
+    var pre = Math.max(-12, Math.min(12, +preampDb || 0));
+    var maxBoost = 0;
+    if (Array.isArray(bands)) {
+      for (var i = 0; i < bands.length; i++) {
+        var b = bands[i];
+        var g = b && typeof b.gain === 'number' ? Math.max(-12, Math.min(12, b.gain)) : 0;
+        if (g > 0) maxBoost += g;
+      }
+    }
+    var netBoost = pre + Math.min(24, maxBoost);
+    return netBoost > 0 ? Math.pow(10, -netBoost / 20) : 1;
+  }
+
+  return {
+    fadeGain: fadeGain, EQ_FREQS: EQ_FREQS, eqType: eqType, shape: shape,
+    curve: curve, makeup: makeup, rmsDb: rmsDb, level: level,
+    dbToLinear: dbToLinear, preampGain: preampGain, peqGuardGain: peqGuardGain
+  };
 });

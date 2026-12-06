@@ -148,6 +148,81 @@ pub const FX_FADE_MAX: u8 = 12;
 /// Longest user stylesheet kept, in bytes.
 pub const USER_CSS_MAX: usize = 64 * 1024;
 
+pub const PEQ_BANDS_MAX: usize = 8;
+pub const PEQ_FREQ_MIN: u16 = 20;
+pub const PEQ_FREQ_MAX: u16 = 20_000;
+pub const PEQ_Q_X10_MIN: u8 = 3;
+pub const PEQ_Q_X10_MAX: u8 = 100;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EqMode {
+    #[default]
+    Graphic,
+    Parametric,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PeqType {
+    LowShelf,
+    #[default]
+    Peaking,
+    HighShelf,
+}
+
+impl PeqType {
+    pub const ALL: [PeqType; 3] = [PeqType::LowShelf, PeqType::Peaking, PeqType::HighShelf];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            PeqType::LowShelf => "lowshelf",
+            PeqType::Peaking => "peaking",
+            PeqType::HighShelf => "highshelf",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PeqBand {
+    pub filter_type: PeqType,
+    pub freq_hz: u16,
+    pub gain_db: i8,
+    pub q_x10: u8,
+}
+
+impl Default for PeqBand {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+impl PeqBand {
+    pub const DEFAULT: Self = Self {
+        filter_type: PeqType::Peaking,
+        freq_hz: 1000,
+        gain_db: 0,
+        q_x10: 14,
+    };
+
+    pub fn sanitize(self) -> Self {
+        Self {
+            filter_type: self.filter_type,
+            freq_hz: self.freq_hz.clamp(PEQ_FREQ_MIN, PEQ_FREQ_MAX),
+            gain_db: self.gain_db.clamp(-EQ_MAX_DB, EQ_MAX_DB),
+            q_x10: self.q_x10.clamp(PEQ_Q_X10_MIN, PEQ_Q_X10_MAX),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PeqPreset {
+    pub name: String,
+    pub preamp_db: i8,
+    pub bands: Vec<PeqBand>,
+}
+
 /// A user-saved equalizer curve.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EqPreset {
@@ -234,6 +309,18 @@ pub struct Settings {
     pub fx_eq: [i8; EQ_BANDS],
     #[serde(deserialize_with = "lenient")]
     pub eq_presets: Vec<EqPreset>,
+    /// Active EQ mode (10-band graphic vs parametric).
+    #[serde(default, deserialize_with = "lenient")]
+    pub fx_eq_mode: EqMode,
+    /// Parametric EQ preamp in dB (-12..=12).
+    #[serde(default, deserialize_with = "lenient")]
+    pub fx_peq_preamp_db: i8,
+    /// Parametric EQ bands (up to 8).
+    #[serde(default, deserialize_with = "lenient")]
+    pub fx_peq_bands: Vec<PeqBand>,
+    /// User-saved parametric EQ presets.
+    #[serde(default, deserialize_with = "lenient")]
+    pub peq_presets: Vec<PeqPreset>,
     /// Distortion amount in percent.
     #[serde(deserialize_with = "lenient")]
     pub fx_drive: u8,
@@ -300,6 +387,10 @@ impl Default for Settings {
             fx_linked: false,
             fx_eq: [0; EQ_BANDS],
             eq_presets: Vec::new(),
+            fx_eq_mode: EqMode::Graphic,
+            fx_peq_preamp_db: 0,
+            fx_peq_bands: Vec::new(),
+            peq_presets: Vec::new(),
             fx_drive: 0,
             fx_level: false,
             fx_fade: 0,
@@ -339,6 +430,10 @@ pub enum SettingsChange {
     FxLinked(bool),
     FxEq([i8; EQ_BANDS]),
     EqPresets(Vec<EqPreset>),
+    FxEqMode(EqMode),
+    FxPeqPreampDb(i8),
+    FxPeqBands(Vec<PeqBand>),
+    PeqPresets(Vec<PeqPreset>),
     FxDrive(u8),
     FxLevel(bool),
     FxFade(u8),
@@ -380,6 +475,12 @@ impl Settings {
             SettingsChange::FxLinked(v) => next.fx_linked = v,
             SettingsChange::FxEq(v) => next.fx_eq = v,
             SettingsChange::EqPresets(v) => next.eq_presets = v,
+            SettingsChange::FxEqMode(v) => next.fx_eq_mode = v,
+            SettingsChange::FxPeqPreampDb(v) => {
+                next.fx_peq_preamp_db = v.clamp(-EQ_MAX_DB, EQ_MAX_DB);
+            }
+            SettingsChange::FxPeqBands(v) => next.fx_peq_bands = sanitize_peq_bands(v),
+            SettingsChange::PeqPresets(v) => next.peq_presets = sanitize_peq_presets(v),
             SettingsChange::FxDrive(v) => next.fx_drive = v,
             SettingsChange::FxLevel(v) => next.fx_level = v,
             SettingsChange::FxFade(v) => next.fx_fade = v,
@@ -441,13 +542,40 @@ fn sanitize_presets(presets: Vec<EqPreset>) -> Vec<EqPreset> {
     out.split_off(extra)
 }
 
+pub fn sanitize_peq_bands(bands: Vec<PeqBand>) -> Vec<PeqBand> {
+    bands
+        .into_iter()
+        .take(PEQ_BANDS_MAX)
+        .map(PeqBand::sanitize)
+        .collect()
+}
+
+fn sanitize_peq_presets(presets: Vec<PeqPreset>) -> Vec<PeqPreset> {
+    let mut out: Vec<PeqPreset> = Vec::new();
+    for p in presets.into_iter().rev() {
+        let name: String = p.name.trim().chars().take(EQ_NAME_MAX).collect();
+        if name.is_empty() || out.iter().any(|q| q.name == name) {
+            continue;
+        }
+        out.push(PeqPreset {
+            name,
+            preamp_db: p.preamp_db.clamp(-EQ_MAX_DB, EQ_MAX_DB),
+            bands: sanitize_peq_bands(p.bands),
+        });
+    }
+    out.reverse();
+    let extra = out.len().saturating_sub(EQ_PRESETS_MAX);
+    out.split_off(extra)
+}
+
 impl Versioned for Settings {
     const FILE: &'static str = "settings.json";
-    const VERSION: u32 = 5;
+    const VERSION: u32 = 6;
 
     /// v0 files used `lang` (a code), `dark` (bool) and `cache_mb`.
     /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo`;
-    /// v3 files predate `provider_archive`; v4 files predate `output_device`.
+    /// v3 files predate `provider_archive`; v4 files predate `output_device`;
+    /// v5 files predate parametric EQ fields.
     fn migrate(mut doc: Value, from: u32) -> Value {
         let Some(o) = doc.as_object_mut() else {
             return doc;
@@ -481,6 +609,13 @@ impl Versioned for Settings {
             o.entry("output_device")
                 .or_insert(Value::String(String::new()));
         }
+        if from <= 5 {
+            o.entry("fx_eq_mode")
+                .or_insert(Value::String("graphic".into()));
+            o.entry("fx_peq_preamp_db").or_insert(Value::from(0));
+            o.entry("fx_peq_bands").or_insert(Value::Array(Vec::new()));
+            o.entry("peq_presets").or_insert(Value::Array(Vec::new()));
+        }
         doc
     }
 
@@ -494,6 +629,9 @@ impl Versioned for Settings {
         self.fx_bass_db = self.fx_bass_db.min(FX_BASS_MAX_DB);
         self.fx_eq = clamp_eq(self.fx_eq);
         self.eq_presets = sanitize_presets(self.eq_presets);
+        self.fx_peq_preamp_db = self.fx_peq_preamp_db.clamp(-EQ_MAX_DB, EQ_MAX_DB);
+        self.fx_peq_bands = sanitize_peq_bands(self.fx_peq_bands);
+        self.peq_presets = sanitize_peq_presets(self.peq_presets);
         self.fx_drive = self.fx_drive.min(FX_DRIVE_MAX);
         self.fx_fade = self.fx_fade.min(FX_FADE_MAX);
         if self.user_css.len() > USER_CSS_MAX {
@@ -805,6 +943,21 @@ mod tests {
         assert_eq!(s.output_device, "");
         assert_eq!(s.audio_quality, AudioQuality::High);
         assert!(s.pause_on_device_change);
+    }
+
+    #[test]
+    fn v5_settings_migrates_to_v6_with_graphic_eq_mode() {
+        let d = dir();
+        std::fs::write(
+            d.join("settings.json"),
+            br#"{"version":5,"output_device":"","fx_eq":[3,0,0,0,0,0,0,0,0,0]}"#,
+        )
+        .unwrap();
+        let s = Store::<Settings>::open(&d).get();
+        assert_eq!(s.fx_eq_mode, EqMode::Graphic);
+        assert_eq!(s.fx_peq_preamp_db, 0);
+        assert!(s.fx_peq_bands.is_empty());
+        assert_eq!(s.fx_eq[0], 3);
     }
 }
 
