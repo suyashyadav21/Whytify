@@ -38,6 +38,45 @@ fn now_ms() -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
+const MAX_ERROR_LEN: usize = 120;
+
+/// Strip URLs, query strings (which may carry `client_id` or tokens), and cap length.
+pub fn sanitize_error(msg: &str) -> String {
+    let mut out = String::with_capacity(msg.len().min(MAX_ERROR_LEN));
+    for word in msg.split_whitespace() {
+        let cleaned = if let Some(idx) = word.find("http://").or_else(|| word.find("https://")) {
+            let prefix = &word[..idx];
+            if prefix.is_empty() {
+                "[url]"
+            } else {
+                prefix
+            }
+        } else if let Some(q) = word.find('?') {
+            &word[..q]
+        } else if word.contains("client_id=") {
+            "[redacted]"
+        } else {
+            word
+        };
+        if cleaned.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(cleaned);
+        if out.chars().count() >= MAX_ERROR_LEN {
+            break;
+        }
+    }
+    let mut truncated: String = out.chars().take(MAX_ERROR_LEN).collect();
+    if out.chars().count() > MAX_ERROR_LEN {
+        truncated.pop();
+        truncated.push('…');
+    }
+    truncated
+}
+
 impl ProviderHealth {
     pub fn new() -> Self {
         Self::default()
@@ -61,7 +100,7 @@ impl ProviderHealth {
     pub fn record_error_at(&self, id: ProviderId, at_ms: u64, msg: impl Into<String>) {
         let mut map = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
         let entry = map.entry(id).or_default();
-        entry.last_error = Some((at_ms, msg.into()));
+        entry.last_error = Some((at_ms, sanitize_error(&msg.into())));
     }
 
     #[cfg(test)]
@@ -116,5 +155,29 @@ mod tests {
         assert!(e3.is_healthy());
         assert_eq!(e3.last_success_ms, Some(3_000));
         assert_eq!(e3.last_error, None);
+    }
+
+    #[test]
+    fn health_sanitizes_urls_and_client_id_from_errors() {
+        let health = ProviderHealth::new();
+        health.record_error_at(
+            ProviderId::Jamendo,
+            5_000,
+            "error sending request for url (https://api.jamendo.com/v3.0/tracks/?client_id=abc123&format=json): status 403",
+        );
+        let entry = health.get(ProviderId::Jamendo);
+        let (_, msg) = entry.last_error.expect("error recorded");
+        assert!(!msg.contains("client_id"), "unexpected client_id in {msg}");
+        assert!(!msg.contains("abc123"), "unexpected secret in {msg}");
+        assert!(!msg.contains("https://"), "unexpected URL in {msg}");
+
+        health.record_error_at(
+            ProviderId::Jamendo,
+            6_000,
+            format!("failed with client_id=abc123 {}", "x".repeat(200)),
+        );
+        let (_, msg2) = health.get(ProviderId::Jamendo).last_error.unwrap();
+        assert!(!msg2.contains("abc123"));
+        assert!(msg2.chars().count() <= MAX_ERROR_LEN);
     }
 }

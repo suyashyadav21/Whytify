@@ -440,8 +440,12 @@ mod tests {
         assert!(
             score_candidate(&orig, &mk_track("sc-5", "Midnight City", "M83", 260_000)).is_none()
         );
+    }
 
-        // Unknown duration requires stricter 0.85 threshold
+    #[test]
+    fn unknown_duration_requires_stricter_threshold() {
+        let orig = mk_track("dQw4w9WgXcQ", "Midnight City", "M83", 243_000);
+        // Unknown duration requires >= 0.85 similarity on both title and artist.
         let partial = mk_track("sc-6", "Midnight City Extended", "M83", 0);
         assert!(score_candidate(&orig, &partial).is_none());
         let exact_unknown = mk_track("sc-7", "Midnight City", "M83", 0);
