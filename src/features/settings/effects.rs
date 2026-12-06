@@ -24,6 +24,7 @@ fn SliderRow(
     #[props(into)] label: String,
     #[props(into)] readout: String,
     value: f64,
+    #[props(default = 0.0)] min: f64,
     max: f64,
     step: f64,
     big_step: f64,
@@ -34,7 +35,7 @@ fn SliderRow(
         div { class: "flex items-center gap-4",
             Slider {
                 value,
-                min: 0.0,
+                min,
                 max,
                 step,
                 big_step,
@@ -138,8 +139,44 @@ pub fn EffectsCard(settings: Arc<Settings>, on_change: EventHandler<SettingsChan
             }
             ToggleRow {
                 label: t("fx.level"),
+                help: t("settings.fx.level_rg_note"),
                 checked: settings.fx_level,
                 on_change: move |v| on_change.call(SettingsChange::FxLevel(v)),
+            }
+            Row { label: t("settings.fx.replaygain"), help: t("settings.fx.replaygain.help"),
+                SegmentedControl {
+                    items: vec![
+                        TabItem::new("off", t("fx.off")),
+                        TabItem::new("track", t("settings.fx.replaygain.track")),
+                        TabItem::new("album", t("settings.fx.replaygain.album")),
+                    ],
+                    value: settings.fx_rg_mode.id().to_owned(),
+                    group: "settings-rg-mode",
+                    class: "ow-seg",
+                    aria_label: t("settings.fx.replaygain"),
+                    on_change: move |v: String| {
+                        let m = crate::store::settings::ReplayGainMode::from_id(&v);
+                        on_change.call(SettingsChange::FxRgMode(m));
+                    },
+                }
+            }
+            Row { label: t("settings.fx.replaygain.preamp"), stack: true,
+                div { class: "w-full",
+                    SliderRow {
+                        label: t("settings.fx.replaygain.preamp"),
+                        readout: if settings.fx_rg_preamp_db > 0 {
+                            format!("+{} dB", settings.fx_rg_preamp_db)
+                        } else {
+                            format!("{} dB", settings.fx_rg_preamp_db)
+                        },
+                        value: f64::from(settings.fx_rg_preamp_db),
+                        min: -f64::from(crate::store::settings::EQ_MAX_DB),
+                        max: f64::from(crate::store::settings::EQ_MAX_DB),
+                        step: 1.0,
+                        big_step: 3.0,
+                        on_commit: move |v: f64| on_change.call(SettingsChange::FxRgPreampDb(v.round() as i8)),
+                    }
+                }
             }
             ToggleRow {
                 label: t("fx.linked"),

@@ -156,6 +156,33 @@ pub const PEQ_Q_X10_MAX: u8 = 100;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum ReplayGainMode {
+    #[default]
+    Off,
+    Track,
+    Album,
+}
+
+impl ReplayGainMode {
+    pub const fn id(self) -> &'static str {
+        match self {
+            ReplayGainMode::Off => "off",
+            ReplayGainMode::Track => "track",
+            ReplayGainMode::Album => "album",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Self {
+        match id {
+            "track" => Self::Track,
+            "album" => Self::Album,
+            _ => Self::Off,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum EqMode {
     #[default]
     Graphic,
@@ -330,6 +357,12 @@ pub struct Settings {
     /// Fade out the end and fade in the start of songs, in seconds (0 = off).
     #[serde(deserialize_with = "lenient")]
     pub fx_fade: u8,
+    /// ReplayGain loudness normalization mode (off by default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub fx_rg_mode: ReplayGainMode,
+    /// ReplayGain preamp in dB (-12..=12).
+    #[serde(default, deserialize_with = "lenient")]
+    pub fx_rg_preamp_db: i8,
     /// Show the current song as "Listening to" in Discord (opt-in; talks only to local Discord).
     #[serde(deserialize_with = "lenient")]
     pub discord_enabled: bool,
@@ -394,6 +427,8 @@ impl Default for Settings {
             fx_drive: 0,
             fx_level: false,
             fx_fade: 0,
+            fx_rg_mode: ReplayGainMode::Off,
+            fx_rg_preamp_db: 0,
             discord_enabled: false,
             discord_app_id: String::new(),
             provider_audius: false,
@@ -437,6 +472,8 @@ pub enum SettingsChange {
     FxDrive(u8),
     FxLevel(bool),
     FxFade(u8),
+    FxRgMode(ReplayGainMode),
+    FxRgPreampDb(i8),
     DiscordEnabled(bool),
     DiscordAppId(String),
     ProviderAudius(bool),
@@ -484,6 +521,10 @@ impl Settings {
             SettingsChange::FxDrive(v) => next.fx_drive = v,
             SettingsChange::FxLevel(v) => next.fx_level = v,
             SettingsChange::FxFade(v) => next.fx_fade = v,
+            SettingsChange::FxRgMode(v) => next.fx_rg_mode = v,
+            SettingsChange::FxRgPreampDb(v) => {
+                next.fx_rg_preamp_db = v.clamp(-EQ_MAX_DB, EQ_MAX_DB);
+            }
             SettingsChange::DiscordEnabled(v) => next.discord_enabled = v,
             SettingsChange::DiscordAppId(v) => {
                 next.discord_app_id = v.trim().chars().take(64).collect();
@@ -570,12 +611,12 @@ fn sanitize_peq_presets(presets: Vec<PeqPreset>) -> Vec<PeqPreset> {
 
 impl Versioned for Settings {
     const FILE: &'static str = "settings.json";
-    const VERSION: u32 = 6;
+    const VERSION: u32 = 7;
 
     /// v0 files used `lang` (a code), `dark` (bool) and `cache_mb`.
     /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo`;
     /// v3 files predate `provider_archive`; v4 files predate `output_device`;
-    /// v5 files predate parametric EQ fields.
+    /// v5 files predate parametric EQ fields; v6 files predate ReplayGain fields.
     fn migrate(mut doc: Value, from: u32) -> Value {
         let Some(o) = doc.as_object_mut() else {
             return doc;
@@ -616,6 +657,10 @@ impl Versioned for Settings {
             o.entry("fx_peq_bands").or_insert(Value::Array(Vec::new()));
             o.entry("peq_presets").or_insert(Value::Array(Vec::new()));
         }
+        if from <= 6 {
+            o.entry("fx_rg_mode").or_insert(Value::String("off".into()));
+            o.entry("fx_rg_preamp_db").or_insert(Value::from(0));
+        }
         doc
     }
 
@@ -634,6 +679,7 @@ impl Versioned for Settings {
         self.peq_presets = sanitize_peq_presets(self.peq_presets);
         self.fx_drive = self.fx_drive.min(FX_DRIVE_MAX);
         self.fx_fade = self.fx_fade.min(FX_FADE_MAX);
+        self.fx_rg_preamp_db = self.fx_rg_preamp_db.clamp(-EQ_MAX_DB, EQ_MAX_DB);
         if self.user_css.len() > USER_CSS_MAX {
             let mut end = USER_CSS_MAX;
             while !self.user_css.is_char_boundary(end) {
@@ -958,6 +1004,21 @@ mod tests {
         assert_eq!(s.fx_peq_preamp_db, 0);
         assert!(s.fx_peq_bands.is_empty());
         assert_eq!(s.fx_eq[0], 3);
+    }
+
+    #[test]
+    fn v6_settings_migrates_to_v7_with_replaygain_off() {
+        let d = dir();
+        std::fs::write(
+            d.join("settings.json"),
+            br#"{"version":6,"fx_eq_mode":"parametric","fx_peq_preamp_db":2}"#,
+        )
+        .unwrap();
+        let s = Store::<Settings>::open(&d).get();
+        assert_eq!(s.fx_rg_mode, ReplayGainMode::Off);
+        assert_eq!(s.fx_rg_preamp_db, 0);
+        assert_eq!(s.fx_eq_mode, EqMode::Parametric);
+        assert_eq!(s.fx_peq_preamp_db, 2);
     }
 }
 

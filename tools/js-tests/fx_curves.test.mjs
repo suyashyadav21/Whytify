@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { preampGain, peqGuardGain, dbToLinear } = require('../../assets/fx_curves.js');
+const {
+  preampGain, peqGuardGain, dbToLinear, replayGainLinear, shouldLevelRun,
+} = require('../../assets/fx_curves.js');
 
 test('preampGain converts dB to linear and clamps to +-12 dB', () => {
   assert.ok(Math.abs(preampGain(0) - 1) < 1e-9);
@@ -74,4 +76,31 @@ test('fx.js applies parametric band filter type changes onto BiquadFilterNode', 
   } finally {
     globalThis.window = origWindow;
   }
+});
+
+test('replayGainLinear handles off, album fallback, stream +3 dB cap, and peak clipping guard', () => {
+  assert.deepEqual(replayGainLinear(-6, -5, 'off', 0, null, null), { active: false, gain: 1 });
+  assert.deepEqual(replayGainLinear(null, null, 'track', 0, null, null), { active: false, gain: 1 });
+
+  // Album mode falls back to trackDb when albumDb is null.
+  const fb = replayGainLinear(-4, null, 'album', 0, null, null);
+  assert.equal(fb.active, true);
+  assert.ok(Math.abs(fb.gain - dbToLinear(-4)) < 1e-9);
+
+  // Stream with no peak caps positive gain at +3 dB.
+  const capped = replayGainLinear(6, null, 'track', 3, null, null);
+  assert.equal(capped.active, true);
+  assert.ok(Math.abs(capped.gain - dbToLinear(3)) < 1e-9);
+
+  // Known peak = 0.8 prevents peak * gain > 1.0.
+  const peaked = replayGainLinear(6, null, 'track', 0, 0.8, null);
+  assert.equal(peaked.active, true);
+  assert.ok(peaked.gain * 0.8 <= 1.0 + 1e-9);
+  assert.ok(Math.abs(peaked.gain - 1 / 0.8) < 1e-9);
+});
+
+test('shouldLevelRun suppresses real-time leveling whenever ReplayGain is active', () => {
+  assert.equal(shouldLevelRun(true, true), false);
+  assert.equal(shouldLevelRun(true, false), true);
+  assert.equal(shouldLevelRun(false, false), false);
 });

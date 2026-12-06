@@ -18,8 +18,8 @@ use serde_json::{json, Value};
 use super::controller::{self, Status};
 use super::{engine, media_keys};
 use crate::store::settings::{
-    clamp_eq, EqMode, PeqBand, EQ_BANDS, EQ_MAX_DB, FX_BASS_MAX_DB, FX_DRIVE_MAX, FX_FADE_MAX,
-    FX_MIX_MAX, PEQ_BANDS_MAX,
+    clamp_eq, EqMode, PeqBand, ReplayGainMode, EQ_BANDS, EQ_MAX_DB, FX_BASS_MAX_DB, FX_DRIVE_MAX,
+    FX_FADE_MAX, FX_MIX_MAX, PEQ_BANDS_MAX,
 };
 use crate::store::{self, ReverbPreset, Settings, SettingsChange};
 
@@ -57,6 +57,47 @@ pub fn ratio_to_semitones(ratio: f64) -> f64 {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TrackLoudness {
+    pub track_gain_db: Option<f64>,
+    pub album_gain_db: Option<f64>,
+    pub track_peak: Option<f64>,
+    pub album_peak: Option<f64>,
+}
+
+impl TrackLoudness {
+    pub const EMPTY: Self = Self {
+        track_gain_db: None,
+        album_gain_db: None,
+        track_peak: None,
+        album_peak: None,
+    };
+
+    #[allow(dead_code)]
+    pub fn from_lufs(lufs: f64, peak: Option<f64>) -> Self {
+        if !lufs.is_finite() {
+            return Self::default();
+        }
+        Self {
+            track_gain_db: Some(-18.0 - lufs),
+            album_gain_db: None,
+            track_peak: peak.filter(|p| p.is_finite() && *p > 0.0),
+            album_peak: None,
+        }
+    }
+
+    pub fn has_gain(self, mode: ReplayGainMode) -> bool {
+        match mode {
+            ReplayGainMode::Off => false,
+            ReplayGainMode::Track => self.track_gain_db.is_some_and(f64::is_finite),
+            ReplayGainMode::Album => {
+                self.album_gain_db.is_some_and(f64::is_finite)
+                    || self.track_gain_db.is_some_and(f64::is_finite)
+            }
+        }
+    }
+}
+
 /// Everything the user can change. Immutable: every change returns a new value.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fx {
@@ -85,6 +126,10 @@ pub struct Fx {
     pub level: bool,
     /// Crossfade length in seconds.
     pub fade: u8,
+    /// ReplayGain mode and preamp (persisted), plus current track's loudness (transient).
+    pub rg_mode: ReplayGainMode,
+    pub rg_preamp: i8,
+    pub loudness: TrackLoudness,
 }
 
 /// Centre frequencies of the equalizer bands (the first is a low shelf, the last a high shelf).
@@ -107,6 +152,9 @@ impl Default for Fx {
             drive: 0,
             level: false,
             fade: 0,
+            rg_mode: ReplayGainMode::Off,
+            rg_preamp: 0,
+            loudness: TrackLoudness::default(),
         }
     }
 }
@@ -144,6 +192,8 @@ impl Fx {
             drive: s.fx_drive.min(FX_DRIVE_MAX),
             level: s.fx_level,
             fade: s.fx_fade.min(FX_FADE_MAX),
+            rg_mode: s.fx_rg_mode,
+            rg_preamp: s.fx_rg_preamp_db.clamp(-EQ_MAX_DB, EQ_MAX_DB),
             ..self
         }
     }
@@ -318,7 +368,10 @@ impl Fx {
 
     /// Nothing changes the sound: playback stays exactly as without effects.
     pub fn is_neutral(&self) -> bool {
-        self.sounds_plain() && !self.level && self.fade == 0
+        self.sounds_plain()
+            && !self.level
+            && self.fade == 0
+            && !self.loudness.has_gain(self.rg_mode)
     }
 
     /// Message for `assets/fx.js`.
@@ -351,6 +404,12 @@ impl Fx {
             "drive": f64::from(self.drive) / 100.0,
             "level": self.level,
             "fade": self.fade,
+            "rgMode": self.rg_mode.id(),
+            "rgPreamp": self.rg_preamp,
+            "rgTrackDb": self.loudness.track_gain_db,
+            "rgAlbumDb": self.loudness.album_gain_db,
+            "rgTrackPeak": self.loudness.track_peak,
+            "rgAlbumPeak": self.loudness.album_peak,
         })
     }
 }
@@ -399,16 +458,20 @@ const fn quick(
             drive: 0,
             level: false,
             fade: 0,
+            rg_mode: ReplayGainMode::Off,
+            rg_preamp: 0,
+            loudness: TrackLoudness::EMPTY,
         },
     }
 }
 
 impl Fx {
-    /// The remembered part of `other` (everything but speed and pitch).
+    /// The remembered part of `other` (everything but speed, pitch, and per-track loudness).
     fn with_remembered(self, other: &Fx) -> Self {
         Self {
             speed: self.speed,
             pitch: self.pitch,
+            loudness: self.loudness,
             ..*other
         }
     }
@@ -572,6 +635,18 @@ pub fn update(change: impl FnOnce(Fx) -> Fx) {
     remember(&next);
 }
 
+/// Set per-track ReplayGain loudness (at track start only, never mid-track).
+#[allow(dead_code)]
+pub fn set_track_loudness(loudness: TrackLoudness) {
+    let prev = *FX.peek();
+    if prev.loudness == loudness {
+        return;
+    }
+    let next = Fx { loudness, ..prev };
+    *FX.write() = next;
+    engine::send(next.to_message());
+}
+
 /// Apply a playlist's preset transiently in memory without writing `settings.json`.
 pub fn apply_transient_preset(preset: &crate::model::PlaylistFxPreset) {
     let cur = *FX.peek();
@@ -620,6 +695,8 @@ fn remember(fx: &Fx) {
             .apply(SettingsChange::FxDrive(fx.drive))
             .apply(SettingsChange::FxLevel(fx.level))
             .apply(SettingsChange::FxFade(fx.fade))
+            .apply(SettingsChange::FxRgMode(fx.rg_mode))
+            .apply(SettingsChange::FxRgPreampDb(fx.rg_preamp))
     });
     if let Err(e) = saved {
         eprintln!("settings: could not save the sound effects: {e}");
@@ -718,5 +795,23 @@ mod peq_tests {
         assert_eq!(state.restore(), None);
 
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn replaygain_neutral_bypass_depends_on_mode_and_track_gain() {
+        let mut fx = Fx::default();
+        assert!(fx.is_neutral());
+        fx.rg_mode = ReplayGainMode::Track;
+        assert!(
+            fx.is_neutral(),
+            "Track mode with no track gain must preserve neutral bypass"
+        );
+        fx.loudness = TrackLoudness::from_lufs(-12.0, None);
+        assert!(
+            !fx.is_neutral(),
+            "Track mode with track gain must activate Web Audio"
+        );
+        fx.rg_mode = ReplayGainMode::Off;
+        assert!(fx.is_neutral(), "Off mode must stay neutral even with gain");
     }
 }

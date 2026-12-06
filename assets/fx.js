@@ -32,7 +32,8 @@
   var want = {
     speed: 1, pitch: 0, linked: false, reverb: 'off', mix: 0.3, bass: 0,
     eq: FLAT, eqMode: 'graphic', peqPreamp: 0, peqBands: [],
-    drive: 0, level: false, fade: 0
+    drive: 0, level: false, fade: 0,
+    rgMode: 'off', rgPreamp: 0, rgTrackDb: null, rgAlbumDb: null, rgTrackPeak: null, rgAlbumPeak: null
   };
   var vizOn = false, vizRunning = false;
   var levelTimer = 0, levelDb = null;
@@ -49,9 +50,12 @@
     return (s.peqPreamp || 0) === 0 && (!s.peqBands || s.peqBands.every(function (b) { return !b || b.gain === 0; }));
   }
   function eqNeutral(s) { return s.eqMode === 'parametric' ? peqFlat(s) : flat(s.eq); }
+  function rgEval(s) {
+    return C.replayGainLinear(s.rgTrackDb, s.rgAlbumDb, s.rgMode, s.rgPreamp, s.rgTrackPeak, s.rgAlbumPeak);
+  }
   function neutral(s) {
     return s.speed === 1 && s.pitch === 0 && (s.reverb === 'off' || s.mix <= 0) && s.bass <= 0 &&
-      eqNeutral(s) && s.drive <= 0 && !s.level && s.fade <= 0;
+      eqNeutral(s) && s.drive <= 0 && !s.level && s.fade <= 0 && !rgEval(s).active;
   }
   function fail(why) {
     failed = true;
@@ -74,7 +78,7 @@
       var ctx = new Ctx({ latencyHint: 'playback' });
       var src = ctx.createMediaElementSource(a);
       var n = {
-        ctx: ctx, src: src,
+        ctx: ctx, src: src, rg: ctx.createGain(),
         bass: ctx.createBiquadFilter(), pre: ctx.createGain(),
         dry: ctx.createGain(), conv: ctx.createConvolver(), wet: ctx.createGain(),
         master: ctx.createGain(), analyser: ctx.createAnalyser(), stretch: null,
@@ -128,17 +132,19 @@
     var driveOn = s.drive > 0;
     var peqOn = s.eqMode === 'parametric';
     var peqLen = peqOn ? Math.min(PEQ_MAX, (s.peqBands && s.peqBands.length) || 0) : 0;
-    var colour = !(s.speed === 1 && s.pitch === 0 && !reverbOn && s.bass <= 0 && eqNeutral(s) && !driveOn && !s.level);
+    var rg = rgEval(s);
+    var levelOn = C.shouldLevelRun(s.level, rg.active);
+    var colour = !(s.speed === 1 && s.pitch === 0 && !reverbOn && s.bass <= 0 && eqNeutral(s) && !driveOn && !levelOn && !rg.active);
     var shape = (colour || stretchOn ? 'fx' : 'straight') + (peqOn ? '+peq' + peqLen : '') + (stretchOn ? '+st' : '') + (reverbOn ? '+rv' : '') + (driveOn ? '+dr' : '');
     if (shape !== n.shape) {                   /* rewire only when the topology changes (no clicks while dragging) */
       n.shape = shape;
-      [n.src, n.bass, n.pre, n.dry, n.conv, n.wet, n.master, n.drive, n.makeup, n.level, n.preamp, n.guard].concat(n.eq, n.peq)
+      [n.src, n.rg, n.bass, n.pre, n.dry, n.conv, n.wet, n.master, n.drive, n.makeup, n.level, n.preamp, n.guard].concat(n.eq, n.peq)
         .forEach(function (x) { try { x.disconnect(); } catch (e) { /* not connected */ } });
       if (n.stretch) { try { n.stretch.disconnect(); } catch (e) { /* not connected */ } }
       if (shape.indexOf('straight') === 0 && !peqOn && !stretchOn && !reverbOn && !driveOn) {
         n.src.connect(n.master);
       } else {
-        var chain = [n.src, n.bass];
+        var chain = [n.src, n.rg, n.bass];
         if (peqOn) {
           chain.push(n.preamp);
           for (var pi = 0; pi < peqLen; pi++) chain.push(n.peq[pi]);
@@ -161,6 +167,7 @@
       n.eq.forEach(function (f) { f.gain.value = 0; });
       n.peq.forEach(function (f) { f.gain.value = 0; });
     }
+    n.rg.gain.setTargetAtTime(rg.gain, t, 0.015);
     n.eq.forEach(function (f, i) { f.gain.setTargetAtTime(clamp(s.eq[i] || 0, -12, 12), t, 0.02); });
     if (peqOn) {
       n.preamp.gain.setTargetAtTime(C.preampGain(s.peqPreamp), t, 0.02);
@@ -179,7 +186,7 @@
       n.drive.curve = C.curve(s.drive, 2048);
       n.makeup.gain.value = C.makeup(s.drive);
     }
-    levelLoop(n, s.level);
+    levelLoop(n, levelOn);
     if (s.fade <= 0) n.master.gain.setTargetAtTime(1, t, 0.05);
     var m = reverbOn ? clamp(s.mix, 0, 1) : 0;     /* equal-power crossfade */
     n.dry.gain.setTargetAtTime(Math.cos(m * Math.PI / 2), t, 0.02);
@@ -209,7 +216,13 @@
           q: clamp(+(b && b.q) || 1.4, 0.3, 10)
         };
       }) : [],
-      drive: clamp(+m.drive || 0, 0, 1), level: !!m.level, fade: clamp(+m.fade || 0, 0, 12)
+      drive: clamp(+m.drive || 0, 0, 1), level: !!m.level, fade: clamp(+m.fade || 0, 0, 12),
+      rgMode: m.rgMode === 'track' || m.rgMode === 'album' ? m.rgMode : 'off',
+      rgPreamp: clamp(+m.rgPreamp || 0, -12, 12),
+      rgTrackDb: typeof m.rgTrackDb === 'number' && isFinite(m.rgTrackDb) ? m.rgTrackDb : null,
+      rgAlbumDb: typeof m.rgAlbumDb === 'number' && isFinite(m.rgAlbumDb) ? m.rgAlbumDb : null,
+      rgTrackPeak: typeof m.rgTrackPeak === 'number' && isFinite(m.rgTrackPeak) ? m.rgTrackPeak : null,
+      rgAlbumPeak: typeof m.rgAlbumPeak === 'number' && isFinite(m.rgAlbumPeak) ? m.rgAlbumPeak : null
     };
     run(s);
   }

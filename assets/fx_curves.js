@@ -79,9 +79,36 @@
     return netBoost > 0 ? Math.pow(10, -netBoost / 20) : 1;
   }
 
+  /* ReplayGain linear multiplier.
+   * Album mode falls back to Track when albumDb is null.
+   * When peak is known (> 0), caps gain so peak * linear <= 1.0 (0 dBFS).
+   * When no peak is known (e.g. streams), caps positive gain at +3 dB. */
+  function replayGainLinear(trackDb, albumDb, mode, preampDb, trackPeak, albumPeak) {
+    if (mode !== 'track' && mode !== 'album') return { active: false, gain: 1 };
+    var useAlbum = mode === 'album' && typeof albumDb === 'number' && isFinite(albumDb);
+    var gainDb = useAlbum ? albumDb : trackDb;
+    if (typeof gainDb !== 'number' || !isFinite(gainDb)) return { active: false, gain: 1 };
+    var peak = useAlbum ? albumPeak : trackPeak;
+    var pre = Math.max(-12, Math.min(12, +preampDb || 0));
+    var totalDb = gainDb + pre;
+    if (typeof peak === 'number' && isFinite(peak) && peak > 0) {
+      var maxDb = -20 * Math.log10(peak);
+      totalDb = Math.min(totalDb, maxDb);
+    } else {
+      totalDb = Math.min(totalDb, 3);
+    }
+    totalDb = Math.max(-24, totalDb);
+    return { active: true, gain: Math.pow(10, totalDb / 20) };
+  }
+
+  function shouldLevelRun(fxLevel, rgActive) {
+    return !!fxLevel && !rgActive;
+  }
+
   return {
     fadeGain: fadeGain, EQ_FREQS: EQ_FREQS, eqType: eqType, shape: shape,
     curve: curve, makeup: makeup, rmsDb: rmsDb, level: level,
-    dbToLinear: dbToLinear, preampGain: preampGain, peqGuardGain: peqGuardGain
+    dbToLinear: dbToLinear, preampGain: preampGain, peqGuardGain: peqGuardGain,
+    replayGainLinear: replayGainLinear, shouldLevelRun: shouldLevelRun
   };
 });
