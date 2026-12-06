@@ -62,6 +62,12 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
                     toast(t_args("player.playing_via", &[("source", via)]));
                 }
             }
+            super::effects::set_track_loudness(
+                stream
+                    .loudness_lufs
+                    .map(|l| super::effects::TrackLoudness::from_lufs(l, None))
+                    .unwrap_or_default(),
+            );
             engine::load(generation, &stream.url, start, autoplay);
             if !autoplay {
                 set_status(Status::Paused);

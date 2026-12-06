@@ -429,6 +429,8 @@ pub struct Stream {
     pub seconds: Option<f64>,
     /// Set when a fallback provider served the stream instead of the track's own provider.
     pub via: Option<String>,
+    /// Optional integrated loudness in LUFS from stream or download metadata.
+    pub loudness_lufs: Option<f64>,
 }
 
 /// A downloaded track: its saved metadata, size on disk and when it was saved (Unix ms).
@@ -484,6 +486,7 @@ pub async fn stream(track_id: &str, quality: Quality) -> ApiResult<Stream> {
         mime: r.mime,
         seconds: r.seconds,
         via: None,
+        loudness_lufs: r.loudness_lufs,
     })
 }
 
@@ -501,6 +504,7 @@ pub async fn stream_fresh(track_id: &str, quality: Quality) -> ApiResult<Stream>
         mime: r.mime,
         seconds: r.seconds,
         via: None,
+        loudness_lufs: r.loudness_lufs,
     })
 }
 
@@ -535,6 +539,7 @@ pub async fn stream_fallback(track: &Track, quality: Quality) -> ApiResult<Strea
         mime: r.mime,
         seconds: r.seconds,
         via: Some(via.to_owned()),
+        loudness_lufs: r.loudness_lufs,
     })
 }
 

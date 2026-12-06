@@ -176,6 +176,7 @@ impl Media {
             url: url.into(),
             mime: mime.into(),
             seconds: meta["duration"].as_f64(),
+            loudness_lufs: None,
             via: "ytdlp",
         })
     }

@@ -72,6 +72,8 @@ pub struct AudioStream {
     pub seconds: Option<f64>,
     /// Unix seconds at which the signed URL stops working (its `expire` parameter).
     pub expires: Option<u64>,
+    /// Optional integrated loudness in LUFS from InnerTube `playerConfig.audioConfig`.
+    pub loudness_lufs: Option<f64>,
     /// Which resolver produced it ("visionos", "android_vr", "ios", "ytdlp").
     pub via: &'static str,
 }
@@ -261,6 +263,16 @@ fn net(e: reqwest::Error) -> MediaError {
     MediaError::Network(e.without_url().to_string())
 }
 
+/// Prefer `trackAbsoluteLoudnessLkfs` (all clients), then `perceptualLoudnessDb`, then `-14 + loudnessDb`.
+pub(crate) fn extract_loudness_lufs(player: &Value) -> Option<f64> {
+    let cfg = &player["playerConfig"]["audioConfig"];
+    cfg["trackAbsoluteLoudnessLkfs"]
+        .as_f64()
+        .or_else(|| cfg["perceptualLoudnessDb"].as_f64())
+        .or_else(|| cfg["loudnessDb"].as_f64().map(|db| -14.0 + db))
+        .filter(|v| v.is_finite())
+}
+
 pub async fn audio_stream(
     client: &reqwest::Client,
     def: &ClientDef,
@@ -299,11 +311,13 @@ pub async fn audio_stream(
         .as_str()
         .and_then(|l| l.parse::<f64>().ok());
     let expires = url_expiry(&url);
+    let loudness_lufs = extract_loudness_lufs(&player);
     Ok(AudioStream {
         url,
         mime,
         seconds,
         expires,
+        loudness_lufs,
         via: def.label,
     })
 }
@@ -445,5 +459,32 @@ mod tests {
         let b = request_body(&IOS, "abcdefghijk", None);
         assert_eq!(b["context"]["client"]["clientName"], "IOS");
         assert_eq!(b["videoId"], "abcdefghijk");
+    }
+
+    #[test]
+    fn extracts_loudness_lufs_in_priority_order() {
+        let full = json!({
+            "playerConfig": { "audioConfig": {
+                "trackAbsoluteLoudnessLkfs": -13.01,
+                "perceptualLoudnessDb": -12.5,
+                "loudnessDb": 5.0
+            }}
+        });
+        assert_eq!(extract_loudness_lufs(&full), Some(-13.01));
+
+        let perc = json!({
+            "playerConfig": { "audioConfig": {
+                "perceptualLoudnessDb": -8.29,
+                "loudnessDb": 5.0
+            }}
+        });
+        assert_eq!(extract_loudness_lufs(&perc), Some(-8.29));
+
+        let rel = json!({
+            "playerConfig": { "audioConfig": { "loudnessDb": 6.69 }}
+        });
+        assert!((extract_loudness_lufs(&rel).unwrap() - (-7.31)).abs() < 1e-9);
+
+        assert_eq!(extract_loudness_lufs(&json!({})), None);
     }
 }

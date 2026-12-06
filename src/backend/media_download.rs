@@ -122,6 +122,15 @@ impl Media {
         ))
     }
 
+    /// Optional integrated loudness stored with the download metadata.
+    pub(super) async fn download_loudness(&self, key: &str) -> Option<f64> {
+        let bytes = tokio::fs::read(self.downloads_dir().join(format!("{key}.json")))
+            .await
+            .ok()?;
+        let v: Value = serde_json::from_slice(&bytes).ok()?;
+        v["loudness_lufs"].as_f64().filter(|l| l.is_finite())
+    }
+
     /// The track metadata saved with the download of `key`.
     pub(super) async fn downloaded_track(&self, key: &str) -> Option<crate::model::Track> {
         let bytes = tokio::fs::read(self.downloads_dir().join(format!("{key}.json")))
@@ -176,7 +185,7 @@ impl Media {
                 return Err(e);
             }
         };
-        self.keep_download(key, &part, &stream.mime, bytes, track)
+        self.keep_download(key, &part, &stream.mime, bytes, track, stream.loudness_lufs)
             .await?;
         Ok(bytes)
     }
@@ -189,14 +198,18 @@ impl Media {
         mime: &str,
         bytes: u64,
         track: Value,
+        loudness_lufs: Option<f64>,
     ) -> Result<(), MediaError> {
         let dir = self.downloads_dir();
-        let record = json!({
+        let mut record = json!({
             "mime": mime,
             "bytes": bytes,
             "saved_ms": super::resolve::unix_now() * 1000,
             "track": track,
         });
+        if let Some(lufs) = loudness_lufs.filter(|v| v.is_finite()) {
+            record["loudness_lufs"] = json!(lufs);
+        }
         let meta = serde_json::to_vec(&record).map_err(|e| MediaError::Io(e.to_string()))?;
         tokio::fs::write(dir.join(format!("{key}.json")), meta).await?;
         tokio::fs::rename(part, dir.join(format!("{key}.audio"))).await?;
@@ -214,7 +227,8 @@ impl Media {
                 return Err(e.into());
             }
         };
-        self.keep_download(key, &part, &mime, bytes, track).await?;
+        self.keep_download(key, &part, &mime, bytes, track, None)
+            .await?;
         Ok(bytes)
     }
 
@@ -491,6 +505,7 @@ mod tests {
                 "audio/mpeg",
                 8,
                 serde_json::to_value(&track).unwrap(),
+                None,
             )
             .await
             .unwrap();
@@ -498,6 +513,42 @@ mod tests {
         assert_eq!(mime, "audio/mpeg");
         let loaded = media.downloaded_track(&track.id).await.unwrap();
         assert_eq!(loaded.ia_source, track.ia_source);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn old_downloads_without_loudness_still_play_and_new_downloads_store_it() {
+        let root = std::env::temp_dir().join(format!("wt-dl-lufs-{}", uuid::Uuid::new_v4()));
+        let media = Media::open(root.clone()).await.unwrap();
+        let dir = root.join("downloads");
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // Pre-4c download JSON without `loudness_lufs`.
+        std::fs::write(dir.join("dQw4w9WgXcQ.audio"), b"oldaudio").unwrap();
+        std::fs::write(
+            dir.join("dQw4w9WgXcQ.json"),
+            br#"{"mime":"audio/mp4","bytes":8,"saved_ms":1,"track":{"id":"dQw4w9WgXcQ"}}"#,
+        )
+        .unwrap();
+        let resolved = media.resolve("dQw4w9WgXcQ", "high").await.unwrap();
+        assert_eq!(resolved.loudness_lufs, None);
+
+        // New download stores `loudness_lufs`.
+        let part = dir.join("kJQP7kiw5Fk.part");
+        std::fs::write(&part, b"newaudio").unwrap();
+        media
+            .keep_download(
+                "kJQP7kiw5Fk",
+                &part,
+                "audio/mp4",
+                8,
+                json!({"id":"kJQP7kiw5Fk"}),
+                Some(-8.29),
+            )
+            .await
+            .unwrap();
+        let resolved2 = media.resolve("kJQP7kiw5Fk", "high").await.unwrap();
+        assert_eq!(resolved2.loudness_lufs, Some(-8.29));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

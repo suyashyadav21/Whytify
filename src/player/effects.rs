@@ -73,7 +73,6 @@ impl TrackLoudness {
         album_peak: None,
     };
 
-    #[allow(dead_code)]
     pub fn from_lufs(lufs: f64, peak: Option<f64>) -> Self {
         if !lufs.is_finite() {
             return Self::default();
@@ -636,7 +635,6 @@ pub fn update(change: impl FnOnce(Fx) -> Fx) {
 }
 
 /// Set per-track ReplayGain loudness (at track start only, never mid-track).
-#[allow(dead_code)]
 pub fn set_track_loudness(loudness: TrackLoudness) {
     let prev = *FX.peek();
     if prev.loudness == loudness {

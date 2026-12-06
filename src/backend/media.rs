@@ -90,6 +90,7 @@ pub struct Resolved {
     pub url: String,
     pub mime: String,
     pub seconds: Option<f64>,
+    pub loudness_lufs: Option<f64>,
     ticket: String,
 }
 
@@ -233,6 +234,7 @@ impl Media {
             url: format!("{}/{ticket}", self.base),
             mime,
             seconds,
+            loudness_lufs: None,
             ticket,
         }
     }
@@ -321,7 +323,9 @@ impl Media {
         }
         // A downloaded track plays from disk, with or without a connection.
         if let Some((path, mime)) = self.downloaded_file(key).await {
-            return Ok((self.grant(Input::File(path), mime, None), "download"));
+            let mut res = self.grant(Input::File(path), mime, None);
+            res.loudness_lufs = self.download_loudness(key).await;
+            return Ok((res, "download"));
         }
         #[cfg(debug_assertions)]
         if let Some(provider) = route_id(key) {
@@ -416,7 +420,8 @@ impl Media {
             }
         };
         let expires = stream.expires;
-        let result = self.grant(Input::Web(stream.url), stream.mime, stream.seconds);
+        let mut result = self.grant(Input::Web(stream.url), stream.mime, stream.seconds);
+        result.loudness_lufs = stream.loudness_lufs;
         self.remember(cache_key, expires, &result).await;
         Ok((result, via))
     }
