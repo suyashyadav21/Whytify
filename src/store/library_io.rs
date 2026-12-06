@@ -97,6 +97,9 @@ fn salvage_playlists(value: Option<&Value>, dropped: &mut Vec<Value>) -> Vec<Pla
                 created_ms: num("created_ms"),
                 updated_ms: num("updated_ms"),
                 cover: Some(text("cover").to_owned()).filter(|c| !c.is_empty()),
+                fx_preset: o
+                    .get("fx_preset")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok()),
             })
         })
         .collect()

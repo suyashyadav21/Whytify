@@ -434,6 +434,41 @@ impl Fx {
             ..Self::default()
         }
     }
+
+    pub fn to_playlist_preset(self) -> crate::model::PlaylistFxPreset {
+        crate::model::PlaylistFxPreset {
+            reverb: self.reverb,
+            mix: self.mix,
+            bass: self.bass,
+            linked: self.linked,
+            eq: self.eq,
+            eq_mode: self.eq_mode,
+            peq_preamp_db: self.peq_preamp,
+            peq_bands: self.peq_slice().to_vec(),
+            drive: self.drive,
+            level: self.level,
+            fade: self.fade,
+        }
+    }
+
+    pub fn with_playlist_preset(self, p: &crate::model::PlaylistFxPreset) -> Self {
+        let (peq_bands, peq_len) = pack_peq(&p.peq_bands);
+        Self {
+            linked: p.linked,
+            reverb: p.reverb,
+            mix: p.mix.min(FX_MIX_MAX),
+            bass: p.bass.min(FX_BASS_MAX_DB),
+            eq: clamp_eq(p.eq),
+            eq_mode: p.eq_mode,
+            peq_preamp: p.peq_preamp_db.clamp(-EQ_MAX_DB, EQ_MAX_DB),
+            peq_bands,
+            peq_len,
+            drive: p.drive.min(FX_DRIVE_MAX),
+            level: p.level,
+            fade: p.fade.min(FX_FADE_MAX),
+            ..self
+        }
+    }
 }
 
 pub const QUICK_PRESETS: [QuickPreset; 4] = [
@@ -494,16 +529,68 @@ pub fn matching_quick(fx: &Fx) -> Option<&'static str> {
 /// Current effects (shared by the player bar button and the popover).
 pub static FX: GlobalSignal<Fx> = Signal::global(|| Fx::from_settings(&store::settings().get()));
 
+/// Pure in-memory state for transient per-playlist effect presets.
+/// Never touches `settings.json`, and clears its backup if the user edits effects manually.
+#[derive(Default)]
+pub struct TransientPresetState {
+    backup: Option<Fx>,
+}
+
+impl TransientPresetState {
+    pub fn apply(&mut self, current: Fx, preset: &crate::model::PlaylistFxPreset) -> Fx {
+        if self.backup.is_none() {
+            self.backup = Some(current);
+        }
+        current.with_playlist_preset(preset)
+    }
+
+    pub fn on_manual_edit(&mut self) {
+        self.backup = None;
+    }
+
+    pub fn restore(&mut self) -> Option<Fx> {
+        self.backup.take()
+    }
+}
+
+thread_local! {
+    static TRANSIENT: std::cell::RefCell<TransientPresetState> =
+        std::cell::RefCell::new(TransientPresetState::default());
+}
+
 /// Change the effects: updates the signal, tells the audio page and remembers the persistent part.
+/// Manual edits cancel any pending transient playlist preset restore.
 pub fn update(change: impl FnOnce(Fx) -> Fx) {
     let prev = *FX.peek();
     let next = change(prev);
     if next == prev {
         return;
     }
+    TRANSIENT.with(|s| s.borrow_mut().on_manual_edit());
     *FX.write() = next;
     engine::send(next.to_message());
     remember(&next);
+}
+
+/// Apply a playlist's preset transiently in memory without writing `settings.json`.
+pub fn apply_transient_preset(preset: &crate::model::PlaylistFxPreset) {
+    let cur = *FX.peek();
+    let next = TRANSIENT.with(|s| s.borrow_mut().apply(cur, preset));
+    if next != cur {
+        *FX.write() = next;
+        engine::send(next.to_message());
+    }
+}
+
+/// Restore the user's pre-playlist effects in memory (no-op if none or if edited manually).
+pub fn restore_transient_preset() {
+    let Some(saved) = TRANSIENT.with(|s| s.borrow_mut().restore()) else {
+        return;
+    };
+    if *FX.peek() != saved {
+        *FX.write() = saved;
+        engine::send(saved.to_message());
+    }
 }
 
 /// Send the current state to a freshly started audio page (no-op while everything is neutral).
@@ -587,5 +674,49 @@ mod peq_tests {
         assert_eq!(msg["peqPreamp"], 4);
         assert_eq!(msg["peqBands"][0]["type"], "lowshelf");
         assert_eq!(msg["peqBands"][0]["freq"], 80);
+    }
+
+    #[test]
+    fn transient_playlist_preset_never_writes_settings_and_respects_manual_edits() {
+        use crate::model::PlaylistFxPreset;
+        use crate::store::versioned::Store;
+
+        let d = std::env::temp_dir().join(format!("wt-plfx-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        let store = Store::<Settings>::open(&d);
+        store
+            .update(|s| s.apply(SettingsChange::FxBassDb(2)))
+            .unwrap();
+        store.flush().unwrap();
+
+        let initial = Fx::from_settings(&store.get());
+        assert_eq!(initial.bass, 2);
+
+        let preset = PlaylistFxPreset {
+            bass: 9,
+            reverb: ReverbPreset::Hall,
+            mix: 50,
+            ..Default::default()
+        };
+        let mut state = TransientPresetState::default();
+        let active = state.apply(initial, &preset);
+        assert_eq!(active.bass, 9);
+        assert_eq!(active.reverb, ReverbPreset::Hall);
+
+        // Crash / quit case: reopening settings.json on disk still has the user's original bass=2.
+        let reopened = Store::<Settings>::open(&d);
+        assert_eq!(Fx::from_settings(&reopened.get()).bass, 2);
+        assert_eq!(Fx::from_settings(&reopened.get()).reverb, ReverbPreset::Off);
+
+        // Switching away without manual edits restores original Fx.
+        assert_eq!(state.restore(), Some(initial));
+        assert_eq!(state.restore(), None);
+
+        // Manual edit while preset is active cancels restore so it is never overwritten.
+        let _active2 = state.apply(initial, &preset);
+        state.on_manual_edit();
+        assert_eq!(state.restore(), None);
+
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

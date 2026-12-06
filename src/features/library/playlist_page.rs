@@ -2,7 +2,7 @@
 
 use dioxus::prelude::*;
 
-use super::actions::{after_menu_closes, go_to_search, play_all, shuffle_all};
+use super::actions::{after_menu_closes, go_to_search, play_playlist_all, shuffle_playlist_all};
 use super::cover::CoverMosaic;
 use super::logic::{backdrop, playlist_art, playlist_summary};
 use super::title_editor::TitleEditor;
@@ -100,14 +100,28 @@ fn PlaylistView(playlist: crate::model::Playlist) -> Element {
     let shareable = tracks.iter().any(|t| !t.is_local());
     let (reorder_id, remove_id) = (id.clone(), id.clone());
     let (cover_id, uncover_id) = (id.clone(), id.clone());
+    let (fx_save_id, fx_clear_id) = (id.clone(), id.clone());
     let has_cover = playlist.cover.as_deref().is_some_and(|c| !c.is_empty());
+    let fx_preset = playlist.fx_preset.clone();
+    let (play_preset, shuffle_preset) = (fx_preset.clone(), fx_preset.clone());
+    let has_fx = fx_preset.is_some();
+    let meta = if has_fx {
+        format!(
+            "{} · {} · {}",
+            t("detail.playlist"),
+            playlist_summary(&playlist),
+            t("playlist.fx.active")
+        )
+    } else {
+        format!("{} · {}", t("detail.playlist"), playlist_summary(&playlist))
+    };
     let mut start_edit = editing;
     rsx! {
         div { class: "ow-enter ow-page pb-10 pt-4",
             BackButton {}
             DetailHero {
                 backdrop: backdrop(&tracks),
-                meta: format!("{} · {}", t("detail.playlist"), playlist_summary(&playlist)),
+                meta,
                 art: rsx! { CoverMosaic { mosaic: playlist_art(&playlist), size: 176 } },
                 title_slot: rsx! { TitleEditor { id: id.clone(), name: name.clone(), editing } },
                 actions: rsx! {
@@ -115,9 +129,9 @@ fn PlaylistView(playlist: crate::model::Playlist) -> Element {
                         size: PlaySize::Md,
                         label: t("common.play"),
                         disabled: empty,
-                        onclick: move |_| play_all(&play_set),
+                        onclick: move |_| play_playlist_all(&play_set, play_preset.as_ref()),
                     }
-                    HeroButton { icon: "shuffle", disabled: empty, onclick: move |_| shuffle_all(&shuffle_set), {t("common.shuffle")} }
+                    HeroButton { icon: "shuffle", disabled: empty, onclick: move |_| shuffle_playlist_all(&shuffle_set, shuffle_preset.as_ref()), {t("common.shuffle")} }
                     crate::features::downloads::DownloadAllButton { tracks: download_set.clone() }
                     HeroButton {
                         icon: "share-2",
@@ -144,6 +158,27 @@ fn PlaylistView(playlist: crate::model::Playlist) -> Element {
                                 onselect: move |()| {
                                     let id = uncover_id.clone();
                                     update_library(move |l| l.set_playlist_cover(&id, None, now_ms()));
+                                },
+                            }
+                        }
+                        MenuItem {
+                            icon: "sliders-horizontal",
+                            label: t("playlist.fx.save"),
+                            onselect: move |()| {
+                                let id = fx_save_id.clone();
+                                let preset = crate::player::effects::FX.peek().to_playlist_preset();
+                                update_library(move |l| l.set_playlist_fx_preset(&id, Some(preset.clone()), now_ms()));
+                                toast(t("playlist.fx.saved"));
+                            },
+                        }
+                        if has_fx {
+                            MenuItem {
+                                icon: "x",
+                                label: t("playlist.fx.clear"),
+                                onselect: move |()| {
+                                    let id = fx_clear_id.clone();
+                                    update_library(move |l| l.set_playlist_fx_preset(&id, None, now_ms()));
+                                    crate::player::effects::restore_transient_preset();
                                 },
                             }
                         }

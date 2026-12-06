@@ -151,6 +151,7 @@ pub(super) fn commit_queue(next: Queue) {
 
 /// Replace the queue with `tracks` and start playing at `start`.
 pub fn play_now(tracks: &[Track], start: usize) {
+    super::effects::restore_transient_preset();
     with_core(|c| c.play_request += 1);
     let next = QUEUE.peek().play_now(tracks, start, fresh_seed());
     let empty = next.is_empty();
@@ -162,8 +163,21 @@ pub fn play_now(tracks: &[Track], start: usize) {
     }
 }
 
+/// Start playing a playlist and apply its transient effect preset (if any) without saving to settings.json.
+pub fn play_playlist(
+    tracks: &[Track],
+    start: usize,
+    preset: Option<&crate::model::PlaylistFxPreset>,
+) {
+    play_now(tracks, start);
+    if let Some(p) = preset {
+        super::effects::apply_transient_preset(p);
+    }
+}
+
 /// Listen together (guest): replace the queue with `tracks` and start the first at `secs`.
 pub fn play_now_at(tracks: &[Track], secs: f64, autoplay: bool) {
+    super::effects::restore_transient_preset();
     with_core(|c| c.play_request += 1);
     let next = QUEUE.peek().play_now(tracks, 0, fresh_seed());
     let empty = next.is_empty();

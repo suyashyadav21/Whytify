@@ -279,6 +279,23 @@ impl Lyrics {
     }
 }
 
+/// Effect settings saved per playlist (applied transiently when playing that playlist).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlaylistFxPreset {
+    pub reverb: crate::store::settings::ReverbPreset,
+    pub mix: u8,
+    pub bass: u8,
+    pub linked: bool,
+    pub eq: [i8; crate::store::settings::EQ_BANDS],
+    pub eq_mode: crate::store::settings::EqMode,
+    pub peq_preamp_db: i8,
+    pub peq_bands: Vec<crate::store::settings::PeqBand>,
+    pub drive: u8,
+    pub level: bool,
+    pub fade: u8,
+}
+
 /// A user playlist stored in the library.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -288,6 +305,8 @@ pub struct Playlist {
     pub tracks: Vec<Track>,
     pub created_ms: u64,
     pub updated_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fx_preset: Option<PlaylistFxPreset>,
     /// A picture the user chose (`owcover:<hash>`); `None` shows the mosaic of the tracks.
     pub cover: Option<String>,
 }

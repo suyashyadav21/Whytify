@@ -70,6 +70,21 @@ pub fn shuffle_all(tracks: &[Track]) {
     play_shuffled(tracks);
 }
 
+pub fn play_playlist_all(tracks: &[Track], preset: Option<&crate::model::PlaylistFxPreset>) {
+    if !tracks.is_empty() {
+        controller::play_playlist(tracks, 0, preset);
+    }
+}
+
+pub fn shuffle_playlist_all(tracks: &[Track], preset: Option<&crate::model::PlaylistFxPreset>) {
+    if !tracks.is_empty() {
+        play_shuffled(tracks);
+        if let Some(p) = preset {
+            crate::player::effects::apply_transient_preset(p);
+        }
+    }
+}
+
 pub fn open_import() {
     *crate::features::shell::slots::OPEN_IMPORT.write() = true;
 }

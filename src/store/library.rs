@@ -91,6 +91,7 @@ impl Library {
             created_ms: now_ms,
             updated_ms: now_ms,
             cover: None,
+            fx_preset: None,
         };
         Library {
             playlists: [self.playlists.clone(), vec![playlist]].concat(),
@@ -102,6 +103,19 @@ impl Library {
     pub fn set_playlist_cover(&self, id: &str, cover: Option<String>, now_ms: u64) -> Library {
         with_playlist(self, id, |p| Playlist {
             cover: cover.clone(),
+            updated_ms: now_ms,
+            ..p.clone()
+        })
+    }
+
+    pub fn set_playlist_fx_preset(
+        &self,
+        id: &str,
+        fx_preset: Option<crate::model::PlaylistFxPreset>,
+        now_ms: u64,
+    ) -> Library {
+        with_playlist(self, id, |p| Playlist {
+            fx_preset: fx_preset.clone(),
             updated_ms: now_ms,
             ..p.clone()
         })
@@ -439,5 +453,25 @@ mod ia_persistence_tests {
         assert_eq!(restored.playlists[0].tracks[0].ia_source, track.ia_source);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn playlist_fx_preset_round_trips_and_old_playlists_load() {
+        let legacy: Playlist = serde_json::from_str(
+            r#"{"id":"p1","name":"Old","tracks":[],"created_ms":1,"updated_ms":1}"#,
+        )
+        .unwrap();
+        assert_eq!(legacy.fx_preset, None);
+
+        let lib = Library::default().create_playlist("p2", "Chill", 10);
+        let preset = crate::model::PlaylistFxPreset {
+            bass: 5,
+            level: true,
+            ..Default::default()
+        };
+        let updated = lib.set_playlist_fx_preset("p2", Some(preset.clone()), 20);
+        let json = serde_json::to_string(&updated).unwrap();
+        let back: Library = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.playlist("p2").unwrap().fx_preset, Some(preset));
     }
 }
