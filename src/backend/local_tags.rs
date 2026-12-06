@@ -6,7 +6,7 @@ use crate::model::{AlbumRef, ArtistRef, Cover, Track};
 use lofty::{
     file::{AudioFile, TaggedFileExt},
     probe::Probe,
-    tag::Accessor,
+    tag::{Accessor, ItemKey, ItemValue},
 };
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -122,6 +122,64 @@ pub fn read_meta(path: &Path, covers_dir: &Path) -> LocalMeta {
         duration_ms,
         cover_hash,
     }
+}
+
+/// ReplayGain tags read from a local audio file.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ReplayGainTags {
+    pub track_gain_db: Option<f64>,
+    pub album_gain_db: Option<f64>,
+    pub track_peak: Option<f64>,
+    pub album_peak: Option<f64>,
+}
+
+pub fn parse_gain_db(s: &str) -> Option<f64> {
+    let trimmed = s.trim();
+    let num = trimmed
+        .strip_suffix("dB")
+        .or_else(|| trimmed.strip_suffix("db"))
+        .or_else(|| trimmed.strip_suffix("DB"))
+        .unwrap_or(trimmed)
+        .trim();
+    let v: f64 = num.parse().ok()?;
+    (v.is_finite() && (-60.0..=60.0).contains(&v)).then_some(v)
+}
+
+pub fn parse_peak(s: &str) -> Option<f64> {
+    let v: f64 = s.trim().parse().ok()?;
+    (v.is_finite() && v > 0.0 && v <= 10.0).then_some(v)
+}
+
+/// Read ReplayGain track/album gain and peak tags from `path` (if present).
+pub fn read_replaygain(path: &Path) -> ReplayGainTags {
+    let Ok(tagged) = Probe::open(path).and_then(|p| p.read()) else {
+        return ReplayGainTags::default();
+    };
+    let mut out = ReplayGainTags::default();
+    for tag in tagged.tags() {
+        let has_album = tag.album().as_deref().and_then(clean).is_some();
+        for item in tag.items() {
+            let ItemValue::Text(val) = item.value() else {
+                continue;
+            };
+            match item.key() {
+                ItemKey::ReplayGainTrackGain if out.track_gain_db.is_none() => {
+                    out.track_gain_db = parse_gain_db(val);
+                }
+                ItemKey::ReplayGainAlbumGain if has_album && out.album_gain_db.is_none() => {
+                    out.album_gain_db = parse_gain_db(val);
+                }
+                ItemKey::ReplayGainTrackPeak if out.track_peak.is_none() => {
+                    out.track_peak = parse_peak(val);
+                }
+                ItemKey::ReplayGainAlbumPeak if has_album && out.album_peak.is_none() => {
+                    out.album_peak = parse_peak(val);
+                }
+                _ => {}
+            }
+        }
+    }
+    out
 }
 
 /// The library track for a registered local file.
@@ -324,5 +382,16 @@ mod tests {
         assert!(sidecar_lrc(&d.join("a/b/two.flac")).is_some());
         assert!(sidecar_lrc(&d.join("a/one.mp3")).is_none());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn replaygain_tag_parsers_handle_db_and_peak() {
+        assert_eq!(parse_gain_db("-6.42 dB"), Some(-6.42));
+        assert_eq!(parse_gain_db("+2.5db"), Some(2.5));
+        assert_eq!(parse_gain_db("0.0"), Some(0.0));
+        assert_eq!(parse_gain_db("bad"), None);
+        assert_eq!(parse_peak("0.988123"), Some(0.988123));
+        assert_eq!(parse_peak("0"), None);
+        assert_eq!(parse_peak("-0.5"), None);
     }
 }

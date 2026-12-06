@@ -33,6 +33,7 @@ struct Backend {
     providers: ProviderRegistry,
     fallback_cache: super::fallback::FallbackCache,
     health: super::health::ProviderHealth,
+    loudness: super::loudness::LoudnessCache,
     root: PathBuf,
 }
 
@@ -73,6 +74,7 @@ pub fn init() -> ApiResult<()> {
         Arc::new(JamendoProvider::default()),
         Arc::new(ArchiveProvider::default()),
     ]);
+    let loudness = super::loudness::LoudnessCache::open(&root);
     let backend = Backend {
         rt,
         catalog,
@@ -80,6 +82,7 @@ pub fn init() -> ApiResult<()> {
         providers,
         fallback_cache: super::fallback::FallbackCache::new(),
         health,
+        loudness,
         root,
     };
     if BACKEND.set(backend).is_ok() {
@@ -513,6 +516,59 @@ pub fn provider_health() -> Vec<(ProviderId, super::health::ProviderHealthEntry)
         Ok(b) => b.health.snapshot(),
         Err(_) => super::health::ProviderHealth::new().snapshot(),
     }
+}
+
+/// Read ReplayGain tags or cached loudness for a local track; optionally schedules background
+/// measurement if not yet cached (never blocks playback or changes gain mid-track).
+pub async fn local_loudness(
+    track_id: &str,
+    measure_bg: bool,
+) -> Option<crate::player::effects::TrackLoudness> {
+    let b = backend_ref().ok()?;
+    let path = b.media.local_path(track_id)?;
+    let tags = super::local_tags::read_replaygain(&path);
+    if tags.track_gain_db.is_some() || tags.album_gain_db.is_some() {
+        return Some(crate::player::effects::TrackLoudness {
+            track_gain_db: tags.track_gain_db,
+            album_gain_db: tags.album_gain_db,
+            track_peak: tags.track_peak,
+            album_peak: tags.album_peak,
+        });
+    }
+    if let Some((lufs, peak)) = b.loudness.get(&path) {
+        return Some(crate::player::effects::TrackLoudness::from_lufs(
+            lufs,
+            (peak > 0.0).then_some(peak),
+        ));
+    }
+    if measure_bg {
+        let cache = b.loudness.clone();
+        b.rt.spawn(async move {
+            let _ = cache.measure_if_needed(path).await;
+        });
+    }
+    None
+}
+
+/// Pre-measure an upcoming local track in the background when prefetched.
+pub fn prefetch_local_loudness(track_id: &str) {
+    let Ok(b) = backend_ref() else {
+        return;
+    };
+    let Some(path) = b.media.local_path(track_id) else {
+        return;
+    };
+    if b.loudness.get(&path).is_some() {
+        return;
+    }
+    let cache = b.loudness.clone();
+    b.rt.spawn(async move {
+        let tags = super::local_tags::read_replaygain(&path);
+        if tags.track_gain_db.is_some() || tags.album_gain_db.is_some() {
+            return;
+        }
+        let _ = cache.measure_if_needed(path).await;
+    });
 }
 
 /// Generalized fallback when a track's primary stream fails: tries SoundCloud first (unless

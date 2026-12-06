@@ -13,6 +13,7 @@ pub mod import_flow;
 mod innertube;
 pub mod listen;
 pub mod local_tags;
+pub mod loudness;
 pub mod lyrics;
 pub mod lyrics_cache;
 pub mod lyrics_ytm;

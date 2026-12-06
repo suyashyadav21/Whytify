@@ -46,6 +46,8 @@ getrandom = "0.4"
 
 # Media keys + system media controls (SMTC, MPRIS, Now Playing). MIT licensed.
 souvlaki = "0.9"
+symphonia = { version = "0.6", features = ["aac", "alac", "flac", "mp3", "ogg", "pcm", "vorbis", "wav", "isomp4", "mkv"] }
+ebur128 = "0.1"
 
 [profile.dev]
 debug = 0

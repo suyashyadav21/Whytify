@@ -62,12 +62,17 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
                     toast(t_args("player.playing_via", &[("source", via)]));
                 }
             }
-            super::effects::set_track_loudness(
+            let loudness = if track.is_local() {
+                api::local_loudness(&track.id, true)
+                    .await
+                    .unwrap_or_default()
+            } else {
                 stream
                     .loudness_lufs
                     .map(|l| super::effects::TrackLoudness::from_lufs(l, None))
-                    .unwrap_or_default(),
-            );
+                    .unwrap_or_default()
+            };
+            super::effects::set_track_loudness(loudness);
             engine::load(generation, &stream.url, start, autoplay);
             if !autoplay {
                 set_status(Status::Paused);
@@ -141,9 +146,19 @@ pub(super) fn prefetch_next() {
     }
     let near_end = queue.upcoming().len() <= 1;
     let ids = online_ids(queue.upcoming().iter().map(|e| &e.track), PREFETCH_AHEAD);
+    let local_next: Vec<String> = queue
+        .upcoming()
+        .iter()
+        .filter(|e| e.track.is_local())
+        .take(PREFETCH_AHEAD)
+        .map(|e| e.track.id.to_string())
+        .collect();
     drop(queue);
     if !ids.is_empty() {
         api::prefetch(&ids, store::settings().get().quality());
+    }
+    for id in local_next {
+        api::prefetch_local_loudness(&id);
     }
     if near_end {
         super::radio::prefetch_radio();
