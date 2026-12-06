@@ -13,6 +13,8 @@ use serde_json::json;
 pub const AUDIO_JS: &str = concat!(
     include_str!("../../assets/audio_devices.js"),
     "\n",
+    include_str!("../../assets/ab_loop.js"),
+    "\n",
     include_str!("../../assets/audio.js")
 );
 
@@ -157,6 +159,15 @@ pub fn set_muted(muted: bool) {
 
 pub fn set_output_device(id: &str) {
     cmd(json!({ "c": "output", "id": id }));
+}
+
+pub fn set_ab_loop(range: Option<(f64, f64)>) {
+    match range {
+        Some((a, b)) => cmd(json!({ "c": "ab_loop", "a": a, "b": b })),
+        None => cmd(
+            json!({ "c": "ab_loop", "a": serde_json::Value::Null, "b": serde_json::Value::Null }),
+        ),
+    }
 }
 
 #[cfg(test)]

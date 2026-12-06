@@ -62,6 +62,8 @@ pub static DURATION: GlobalSignal<f64> = Signal::global(|| 0.0);
 pub static VOLUME: GlobalSignal<f64> = Signal::global(|| 0.8);
 pub static MUTED: GlobalSignal<bool> = Signal::global(|| false);
 pub static OUTPUT_DEVICES: GlobalSignal<Vec<engine::AudioDevice>> = Signal::global(Vec::new);
+pub static AB_LOOP: GlobalSignal<super::ab_loop::AbLoopState> =
+    Signal::global(super::ab_loop::AbLoopState::default);
 
 /// Non-reactive bookkeeping (the UI thread is the only user).
 #[derive(Default)]
@@ -139,6 +141,7 @@ pub(super) fn commit_queue(next: Queue) {
     *QUEUE.write() = next;
     sync_now_playing();
     if changed_track {
+        clear_ab_loop();
         media_keys::update_track(current_track().as_ref());
     }
     session::schedule_persist();
@@ -358,6 +361,22 @@ pub fn set_muted(muted: bool) {
 pub fn toggle_mute() {
     let muted = *MUTED.peek();
     set_muted(!muted);
+}
+
+pub fn toggle_ab_loop() {
+    if current_track().is_none() {
+        return;
+    }
+    let next = AB_LOOP.peek().toggle(*POSITION.peek(), display_duration());
+    *AB_LOOP.write() = next;
+    engine::set_ab_loop(next.active_range());
+}
+
+pub fn clear_ab_loop() {
+    if *AB_LOOP.peek() != super::ab_loop::AbLoopState::Off {
+        *AB_LOOP.write() = super::ab_loop::AbLoopState::Off;
+        engine::set_ab_loop(None);
+    }
 }
 
 #[cfg(test)]

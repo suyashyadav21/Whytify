@@ -3,6 +3,7 @@
 //! `session` saves/restores the queue and `media_keys` connects the Windows media overlay.
 pub mod queue;
 
+pub mod ab_loop;
 pub mod controller;
 pub mod effects;
 pub mod engine;

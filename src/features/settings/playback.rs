@@ -7,9 +7,17 @@ use dioxus::prelude::*;
 use super::effects::EffectsCard;
 use super::rows::{Card, Row, SectionTitle, ToggleRow};
 use crate::i18n::t;
-use crate::player::{controller::OUTPUT_DEVICES, engine};
+use crate::player::{
+    ab_loop::AbLoopState,
+    controller::{self as ctl, AB_LOOP, OUTPUT_DEVICES},
+    engine,
+};
 use crate::store::{AudioQuality, DoubleClickAction, Settings, SettingsChange};
-use crate::ui::{Banner, BannerKind, SegmentedControl, Select, SelectOption, TabItem};
+use crate::ui::{
+    Banner, BannerKind, Button, ButtonSize, ButtonVariant, SegmentedControl, Select, SelectOption,
+    TabItem,
+};
+use crate::util::format_time;
 
 pub fn double_click_value(a: DoubleClickAction) -> &'static str {
     match a {
@@ -121,6 +129,28 @@ pub fn Playback(settings: Arc<Settings>, on_change: EventHandler<SettingsChange>
                     class: "ow-seg",
                     aria_label: t("settings.playback.quality"),
                     on_change: move |v: String| on_change.call(SettingsChange::AudioQuality(parse_quality(&v))),
+                }
+            }
+            Row { label: t("settings.playback.ab_loop"), help: t("settings.playback.ab_loop.help"),
+                {
+                    let ab = *AB_LOOP.read();
+                    match ab {
+                        AbLoopState::Off => rsx! {
+                            kbd { class: "rounded border border-line bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted", "B" }
+                        },
+                        AbLoopState::PointA(a) => rsx! {
+                            div { class: "flex items-center gap-2",
+                                span { class: "text-xs font-semibold tabular-nums text-accent-text", "A {format_time(a)}" }
+                                Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm, onclick: move |_| ctl::clear_ab_loop(), {t("player.ab_loop.clear")} }
+                            }
+                        },
+                        AbLoopState::Active { a, b } => rsx! {
+                            div { class: "flex items-center gap-2",
+                                span { class: "text-xs font-semibold tabular-nums text-accent-text", "{format_time(a)}–{format_time(b)}" }
+                                Button { variant: ButtonVariant::Ghost, size: ButtonSize::Sm, onclick: move |_| ctl::clear_ab_loop(), {t("player.ab_loop.clear")} }
+                            }
+                        },
+                    }
                 }
             }
         }

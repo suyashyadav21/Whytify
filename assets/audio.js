@@ -27,6 +27,8 @@
   var lastTime = 0;
   var outputs = -1;
   var selectedOutput = '';
+  var abLoop = null;
+  var abRaf = 0;
 
   function send(o) { o.g = gen; try { dioxus.send(o); } catch (e) { /* page is going away */ } }
   function store(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { /* storage may be blocked */ } }
@@ -40,8 +42,39 @@
   }
   function volume() { send({ t: 'vol', v: a.volume, muted: a.muted }); }
 
+  function stopAbRaf() {
+    if (abRaf) { cancelAnimationFrame(abRaf); abRaf = 0; }
+  }
+  function checkAbLoop() {
+    if (!abLoop || suppress || !window.owAbLoop) return;
+    var jump = window.owAbLoop.loopTarget(abLoop, a.currentTime);
+    if (jump !== null) {
+      try { a.currentTime = jump; } catch (e) { /* ignore */ }
+      time(true);
+    }
+  }
+  function stepAbRaf() {
+    abRaf = 0;
+    if (!abLoop || a.paused) return;
+    checkAbLoop();
+    abRaf = requestAnimationFrame(stepAbRaf);
+  }
+  function syncAbRaf() {
+    if (abLoop && !a.paused && !abRaf) abRaf = requestAnimationFrame(stepAbRaf);
+    else if (!abLoop || a.paused) stopAbRaf();
+  }
+  function setAbLoop(aPos, bPos) {
+    if (typeof aPos === 'number' && typeof bPos === 'number' && bPos > aPos) {
+      abLoop = { a: aPos, b: bPos };
+      checkAbLoop();
+    } else {
+      abLoop = null;
+    }
+    syncAbRaf();
+  }
+
   var on = {
-    timeupdate: function () { if (!suppress) time(false); },
+    timeupdate: function () { if (!suppress) { checkAbLoop(); time(false); } },
     durationchange: function () { if (!suppress) time(true); },
     loadedmetadata: function () {
       if (suppress) return;
@@ -50,10 +83,10 @@
       time(true);
       if (wantPlay) { start(); }
     },
-    playing: function () { if (!suppress) send({ t: 'state', s: 'playing' }); },
-    pause: function () { if (!suppress && !a.ended) send({ t: 'state', s: 'paused' }); },
+    playing: function () { if (!suppress) { syncAbRaf(); send({ t: 'state', s: 'playing' }); } },
+    pause: function () { if (!suppress && !a.ended) { stopAbRaf(); send({ t: 'state', s: 'paused' }); } },
     waiting: function () { if (!suppress && !a.paused) send({ t: 'state', s: 'buffering' }); },
-    ended: function () { if (!suppress) send({ t: 'state', s: 'ended' }); },
+    ended: function () { if (!suppress) { stopAbRaf(); send({ t: 'state', s: 'ended' }); } },
     error: function () {
       if (suppress || !a.getAttribute('src')) return;
       send({ t: 'error', code: a.error ? a.error.code : 0 });
@@ -130,24 +163,27 @@
       switch (m.c) {
         case 'load':
           gen = m.g; suppress = true; wantPlay = !!m.play; pendingStart = m.start || 0;
+          setAbLoop(null, null);
           a.pause();
           a.src = m.url;
           a.load();
           break;
         case 'play': start(); break;
         case 'pause': a.pause(); break;
-        case 'stop': suppress = true; wantPlay = false; a.pause(); a.removeAttribute('src'); a.load(); break;
+        case 'stop': setAbLoop(null, null); suppress = true; wantPlay = false; a.pause(); a.removeAttribute('src'); a.load(); break;
         case 'seek': try { a.currentTime = Math.max(0, m.pos); } catch (e) { /* ignore */ } time(true); break;
         case 'volume': a.volume = Math.min(1, Math.max(0, m.v)); store('ow.volume', a.volume); break;
         case 'mute': a.muted = !!m.on; store('ow.muted', a.muted); break;
         case 'hello': volume(); refreshDevices(false); break;
         case 'output': setOutput(m.id); break;
+        case 'ab_loop': setAbLoop(m.a, m.b); break;
         case 'fx': if (window.owFx) window.owFx.apply(m); break;
         case 'fade_pause': fadePause(m.secs); break;
         case 'fade_cancel': fadeCancel(); break;
       }
     },
     dispose: function () {
+      stopAbRaf();
       fadeCancel();
       Object.keys(on).forEach(function (k) { a.removeEventListener(k, on[k]); });
       if (navigator.mediaDevices && navigator.mediaDevices.removeEventListener) {

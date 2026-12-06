@@ -137,6 +137,7 @@ pub const SHORTCUT_JS: &str = r#"
     if (low === 'f') return send('fullscreen', false);
     if (low === 'v') return send('visualizer', false);
     if (low === 'p') return send('mini', false);
+    if (low === 'b') return send('ab_loop', false);
   };
   document.addEventListener('keydown', onKey);
   window.__owKeys = function () { document.removeEventListener('keydown', onKey); };

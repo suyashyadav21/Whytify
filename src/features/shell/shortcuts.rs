@@ -31,6 +31,7 @@ pub enum Action {
     Visualizer,
     Mini,
     Palette,
+    AbLoop,
 }
 
 impl Action {
@@ -53,6 +54,7 @@ impl Action {
             "visualizer" => Action::Visualizer,
             "mini" => Action::Mini,
             "palette" => Action::Palette,
+            "ab_loop" => Action::AbLoop,
             _ => return None,
         })
     }

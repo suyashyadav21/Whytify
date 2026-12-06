@@ -12,7 +12,8 @@ use super::state::{
 };
 use crate::i18n::t;
 use crate::model::Track;
-use crate::player::controller::{self as ctl, Status, OUTPUT_DEVICES};
+use crate::player::ab_loop::AbLoopState;
+use crate::player::controller::{self as ctl, Status, AB_LOOP, OUTPUT_DEVICES};
 use crate::player::engine;
 use crate::routes::Route;
 use crate::store::{self, SettingsChange};
@@ -20,6 +21,7 @@ use crate::ui::{
     CoverThumb, DropdownMenu, Icon, IconButton, IconButtonSize, MenuAlign, MenuItem, Tooltip,
     TooltipAlign,
 };
+use crate::util::format_time;
 
 #[component]
 pub fn PlayerBar() -> Element {
@@ -256,6 +258,43 @@ fn OutputDeviceButton() -> Element {
 }
 
 #[component]
+fn AbLoopButton() -> Element {
+    let state = *AB_LOOP.read();
+    let (label, chip_text, active, pressed) = match state {
+        AbLoopState::Off => (t("player.ab_loop.set_a"), "A–B".to_owned(), false, false),
+        AbLoopState::PointA(a) => (
+            t("player.ab_loop.set_b"),
+            format!("A {}", format_time(a)),
+            true,
+            true,
+        ),
+        AbLoopState::Active { a, b } => (
+            t("player.ab_loop.clear"),
+            format!("{}–{}", format_time(a), format_time(b)),
+            true,
+            true,
+        ),
+    };
+    let tone = if active {
+        "border-accent/50 bg-accent/15 text-accent-text"
+    } else {
+        "border-transparent text-muted hover:bg-hover hover:text-fg"
+    };
+    rsx! {
+        Tooltip { label: label.clone(), shortcut: "B", align: TooltipAlign::End,
+            button {
+                r#type: "button",
+                "aria-label": "{label}",
+                "aria-pressed": "{pressed}",
+                class: "inline-flex h-8 max-w-28 flex-none items-center gap-1 truncate rounded-full border px-2 text-xs font-semibold tabular-nums transition-colors {tone}",
+                onclick: move |_| ctl::toggle_ab_loop(),
+                "{chip_text}"
+            }
+        }
+    }
+}
+
+#[component]
 fn RightControls() -> Element {
     let drawer = *DRAWER.read();
     let c = crate::features::settings::boot::CUSTOM.read().clone();
@@ -287,6 +326,7 @@ fn RightControls() -> Element {
             if c.bar_volume {
                 VolumeControl { slider_class: "w-16 min-[1100px]:w-24" }
             }
+            AbLoopButton {}
             OutputDeviceButton {}
             // The cover opens fullscreen too, so this button can give way on narrow windows.
             if c.bar_fullscreen {

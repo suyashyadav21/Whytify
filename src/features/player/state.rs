@@ -111,12 +111,14 @@ pub fn handle_shortcut(action: Action) {
         Action::VolumeUp => ctl::volume_by(VOLUME_STEP),
         Action::VolumeDown => ctl::volume_by(-VOLUME_STEP),
         Action::Mute => ctl::toggle_mute(),
+        Action::AbLoop if has_track => ctl::toggle_ab_loop(),
         Action::Like => toggle_like_current(),
         Action::Visualizer if *FULLSCREEN.peek() => {
             let on = !*FULLSCREEN_VIZ.peek();
             *FULLSCREEN_VIZ.write() = on;
         }
-        Action::Fullscreen
+        Action::AbLoop
+        | Action::Fullscreen
         | Action::FocusSearch
         | Action::Escape
         | Action::Visualizer

@@ -16,12 +16,13 @@ const fn def(label: &'static str, keys: &'static str) -> ShortcutDef {
 }
 
 /// In display order (matches SPEC section 3, "Keyboard").
-pub const SHORTCUTS: [ShortcutDef; 14] = [
+pub const SHORTCUTS: [ShortcutDef; 15] = [
     def("shortcuts.play_pause", "shortcuts.keys.play_pause"),
     def("shortcuts.seek", "shortcuts.keys.seek"),
     def("shortcuts.prev_next", "shortcuts.keys.prev_next"),
     def("shortcuts.volume", "shortcuts.keys.volume"),
     def("shortcuts.mute", "shortcuts.keys.mute"),
+    def("shortcuts.ab_loop", "shortcuts.keys.ab_loop"),
     def("shortcuts.queue", "shortcuts.keys.queue"),
     def("shortcuts.lyrics", "shortcuts.keys.lyrics"),
     def("shortcuts.fullscreen", "shortcuts.keys.fullscreen"),
