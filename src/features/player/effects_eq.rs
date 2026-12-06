@@ -38,6 +38,42 @@ pub fn band_label(hz: u32) -> String {
     }
 }
 
+/// Map `hz` (20..=20000) to a 0..=1000 logarithmic slider position.
+pub fn freq_to_slider(hz: u16) -> f64 {
+    let hz = f64::from(hz.clamp(PEQ_FREQ_MIN, PEQ_FREQ_MAX));
+    let ratio = f64::from(PEQ_FREQ_MAX) / f64::from(PEQ_FREQ_MIN);
+    ((hz / f64::from(PEQ_FREQ_MIN)).ln() / ratio.ln() * 1000.0).round()
+}
+
+/// Map a 0..=1000 logarithmic slider position back to 20..=20000 Hz.
+pub fn slider_to_freq(pos: f64) -> u16 {
+    if !pos.is_finite() {
+        return 1000;
+    }
+    let t = (pos / 1000.0).clamp(0.0, 1.0);
+    let ratio = f64::from(PEQ_FREQ_MAX) / f64::from(PEQ_FREQ_MIN);
+    let hz = f64::from(PEQ_FREQ_MIN) * ratio.powf(t);
+    hz.round()
+        .clamp(f64::from(PEQ_FREQ_MIN), f64::from(PEQ_FREQ_MAX)) as u16
+}
+
+pub fn parse_peq_type(id: &str) -> PeqType {
+    match id {
+        "lowshelf" => PeqType::LowShelf,
+        "highshelf" => PeqType::HighShelf,
+        _ => PeqType::Peaking,
+    }
+}
+
+pub fn set_peq_band_type(fx: Fx, index: usize, id: &str) -> Fx {
+    let mut next = fx.peq_slice().to_vec();
+    if let Some(b) = next.get_mut(index) {
+        b.filter_type = parse_peq_type(id);
+        return fx.with_peq_bands(&next);
+    }
+    fx
+}
+
 /// "+3 dB", "-2 dB", "0 dB".
 pub fn db_text(db: i8) -> String {
     if db > 0 {
@@ -197,24 +233,25 @@ fn ParametricEqBody(fx: Fx) -> Element {
             for (i, band) in bands.iter().copied().enumerate() {
                 div { key: "pb-{i}", class: "flex flex-col gap-1 rounded-md border border-line bg-surface-2/50 p-2",
                     div { class: "flex items-center justify-between gap-1.5",
-                        SegmentedControl {
-                            items: PeqType::ALL.into_iter().map(|ty| TabItem::new(ty.id(), peq_type_label(ty))).collect(),
-                            value: band.filter_type.id().to_owned(),
-                            group: format!("peq-type-{i}"),
-                            class: "ow-seg",
-                            aria_label: t("fx.peq.type"),
-                            on_change: move |v: String| {
-                                let ty = match v.as_str() {
-                                    "lowshelf" => PeqType::LowShelf,
-                                    "highshelf" => PeqType::HighShelf,
-                                    _ => PeqType::Peaking,
-                                };
-                                let mut next = effects::FX.peek().peq_slice().to_vec();
-                                if let Some(b) = next.get_mut(i) {
-                                    b.filter_type = ty;
-                                    effects::update(move |f| f.with_peq_bands(&next));
+                        div { class: "flex items-center gap-1", role: "group", "aria-label": t("fx.peq.type"),
+                            for ty in PeqType::ALL {
+                                {
+                                    let active = band.filter_type == ty;
+                                    let tid = ty.id();
+                                    rsx! {
+                                        Button {
+                                            key: "{tid}",
+                                            variant: if active { ButtonVariant::Primary } else { ButtonVariant::Secondary },
+                                            size: ButtonSize::Sm,
+                                            pressed: Some(active),
+                                            onclick: move |_| {
+                                                effects::update(|f| set_peq_band_type(f, i, tid));
+                                            },
+                                            {peq_type_label(ty)}
+                                        }
+                                    }
                                 }
-                            },
+                            }
                         }
                         IconButton {
                             icon: "x",
@@ -232,15 +269,15 @@ fn ParametricEqBody(fx: Fx) -> Element {
                     FxRow {
                         label: t("fx.peq.freq"),
                         readout: format!("{} Hz", band.freq_hz),
-                        value: f64::from(band.freq_hz),
-                        min: f64::from(PEQ_FREQ_MIN),
-                        max: f64::from(PEQ_FREQ_MAX),
-                        step: 10.0,
-                        big_step: 100.0,
+                        value: freq_to_slider(band.freq_hz),
+                        min: 0.0,
+                        max: 1000.0,
+                        step: 1.0,
+                        big_step: 25.0,
                         on_input: move |v: f64| {
                             let mut next = effects::FX.peek().peq_slice().to_vec();
                             if let Some(b) = next.get_mut(i) {
-                                b.freq_hz = v.round().clamp(f64::from(PEQ_FREQ_MIN), f64::from(PEQ_FREQ_MAX)) as u16;
+                                b.freq_hz = slider_to_freq(v);
                                 effects::update(move |f| f.with_peq_bands(&next));
                             }
                         },
@@ -374,6 +411,25 @@ pub fn EqSection(fx: Fx) -> Element {
                             },
                         }
                         IconButton {
+                            icon: "check",
+                            label: t("fx.eq.save"),
+                            size: IconButtonSize::Sm,
+                            onclick: move |_| {
+                                let name = naming().unwrap_or_default();
+                                if !name.trim().is_empty() {
+                                    let list = store::settings().get().peq_presets.clone();
+                                    let cur = *effects::FX.peek();
+                                    boot::commit(SettingsChange::PeqPresets(with_peq_preset(
+                                        &list,
+                                        &name,
+                                        cur.peq_preamp,
+                                        cur.peq_slice(),
+                                    )));
+                                }
+                                naming.set(None);
+                            },
+                        }
+                        IconButton {
                             icon: "x",
                             label: t("common.cancel"),
                             size: IconButtonSize::Sm,
@@ -418,4 +474,71 @@ pub fn EqSection(fx: Fx) -> Element {
 #[cfg(all(test, private_tests))]
 mod tests {
     include!("effects_eq_tests.rs");
+}
+
+#[cfg(test)]
+mod peq_ui_tests {
+    use super::*;
+    use crate::store::versioned::Store;
+
+    #[test]
+    fn freq_slider_is_logarithmic_and_preserves_saved_bounds() {
+        assert_eq!(freq_to_slider(20), 0.0);
+        assert_eq!(freq_to_slider(20_000), 1000.0);
+        let mid = freq_to_slider(1000);
+        assert!(
+            mid > 500.0 && mid < 600.0,
+            "1000 Hz should sit near middle, got {mid}"
+        );
+        assert_eq!(slider_to_freq(0.0), 20);
+        assert_eq!(slider_to_freq(1000.0), 20_000);
+        let back = slider_to_freq(mid);
+        assert!(
+            (i32::from(back) - 1000).abs() <= 5,
+            "round-trip 1000 Hz -> {back}"
+        );
+    }
+
+    #[test]
+    fn peq_band_type_and_saved_curve_persist_across_restart() {
+        let dir = std::env::temp_dir().join(format!("wt-peq-ui-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::<crate::store::Settings>::open(&dir);
+
+        let fx0 = Fx::default()
+            .with_eq_mode(EqMode::Parametric)
+            .with_peq_bands(&[PeqBand {
+                filter_type: PeqType::Peaking,
+                freq_hz: 120,
+                gain_db: 4,
+                q_x10: 10,
+            }]);
+        let fx1 = set_peq_band_type(fx0, 0, "lowshelf");
+        assert_eq!(fx1.peq_slice()[0].filter_type, PeqType::LowShelf);
+        assert_eq!(fx1.to_message()["peqBands"][0]["type"], "lowshelf");
+
+        let presets = with_peq_preset(&[], "Warm", fx1.peq_preamp, fx1.peq_slice());
+        store
+            .update(|s| {
+                s.apply(SettingsChange::FxEqMode(fx1.eq_mode))
+                    .apply(SettingsChange::FxPeqPreampDb(fx1.peq_preamp))
+                    .apply(SettingsChange::FxPeqBands(fx1.peq_slice().to_vec()))
+                    .apply(SettingsChange::PeqPresets(presets.clone()))
+            })
+            .unwrap();
+        store.flush().unwrap();
+
+        let reopened = Store::<crate::store::Settings>::open(&dir).get();
+        assert_eq!(reopened.fx_eq_mode, EqMode::Parametric);
+        assert_eq!(reopened.fx_peq_bands.len(), 1);
+        assert_eq!(reopened.fx_peq_bands[0].filter_type, PeqType::LowShelf);
+        assert_eq!(reopened.peq_presets.len(), 1);
+        assert_eq!(reopened.peq_presets[0].name, "Warm");
+        assert_eq!(
+            reopened.peq_presets[0].bands[0].filter_type,
+            PeqType::LowShelf
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
