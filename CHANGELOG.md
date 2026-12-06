@@ -12,6 +12,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Generalized provider fallback when a primary stream fails (SoundCloud first, then enabled providers, capped at 2 providers under a 4s deadline with strict similarity/variant-marker checks).
 - Per-provider health indicator (`ProviderHealth`) in Settings showing each provider's status (Idle, Healthy with last success time, or last error).
 - Source pills on search result rows (and non-YouTube tracks in queue/library/playlists), with `"YouTube Music"` section grouping when provider sections are present.
+- Audio output-device picker in Settings > Playback and the player bar, with automatic fallback to the system default when the selected device disconnects.
 
 ## [0.2.6] - 2026-11-30
 

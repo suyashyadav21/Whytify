@@ -2,9 +2,9 @@
 
 use super::controller::{
     advance, current_track, on_failure, pause, set_status, with_core, Status, DURATION, MUTED,
-    POSITION, STATUS, VOLUME,
+    OUTPUT_DEVICES, POSITION, STATUS, VOLUME,
 };
-use super::engine::{AudioEvent, AudioState};
+use super::engine::{self, AudioEvent, AudioState};
 use super::session;
 use crate::backend::error::MediaError;
 use crate::backend::Coded;
@@ -34,12 +34,35 @@ pub fn handle_event(event: AudioEvent) {
         AudioEvent::FxFailed => {
             crate::ui::toast_error(crate::i18n::t("fx.error.unavailable"));
         }
+        AudioEvent::Devices { list } => {
+            *OUTPUT_DEVICES.write() = list.clone();
+            let selected = store::settings().get().output_device.clone();
+            if fallback_to_default_device(&selected, &list) {
+                crate::features::settings::boot::commit(store::SettingsChange::OutputDevice(
+                    String::new(),
+                ));
+                engine::set_output_device("");
+            }
+        }
         AudioEvent::DeviceLost => {
-            if store::settings().get().pause_on_device_change {
+            let s = store::settings().get();
+            if s.pause_on_device_change {
                 pause();
+            }
+            let list = OUTPUT_DEVICES.peek().clone();
+            if fallback_to_default_device(&s.output_device, &list) {
+                crate::features::settings::boot::commit(store::SettingsChange::OutputDevice(
+                    String::new(),
+                ));
+                engine::set_output_device("");
+                crate::ui::toast(crate::i18n::t("player.output.fallback"));
             }
         }
     }
+}
+
+fn fallback_to_default_device(selected: &str, devices: &[engine::AudioDevice]) -> bool {
+    !selected.is_empty() && !devices.is_empty() && !devices.iter().any(|d| d.id == selected)
 }
 
 fn on_time(pos: f64, dur: Option<f64>) {
@@ -72,5 +95,23 @@ fn on_state(state: AudioState) {
         AudioState::Ended if super::sleep::stop_at_track_end() => pause(),
         AudioState::Ended => advance(true),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fallback_to_default_device;
+    use crate::player::engine::AudioDevice;
+
+    #[test]
+    fn device_loss_falls_back_only_when_selected_device_is_missing() {
+        let list = vec![AudioDevice {
+            id: "spkr-1".into(),
+            label: "Speakers".into(),
+        }];
+        assert!(!fallback_to_default_device("", &list));
+        assert!(!fallback_to_default_device("spkr-1", &list));
+        assert!(fallback_to_default_device("usb-dac", &list));
+        assert!(!fallback_to_default_device("usb-dac", &[]));
     }
 }

@@ -205,6 +205,9 @@ pub struct Settings {
     pub resume_queue: bool,
     #[serde(deserialize_with = "lenient_true")]
     pub pause_on_device_change: bool,
+    /// Selected audio output device id (`""` = system default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub output_device: String,
     #[serde(deserialize_with = "lenient")]
     pub audio_quality: AudioQuality,
     /// Not shown any more (nothing fills the cache); kept so settings files round-trip.
@@ -286,6 +289,7 @@ impl Default for Settings {
             double_click: DoubleClickAction::PlayNow,
             resume_queue: yes(),
             pause_on_device_change: yes(),
+            output_device: String::new(),
             audio_quality: AudioQuality::High,
             cache_limit_mb: default_cache(),
             lyrics_enabled: false,
@@ -325,6 +329,7 @@ pub enum SettingsChange {
     DoubleClick(DoubleClickAction),
     ResumeQueue(bool),
     PauseOnDeviceChange(bool),
+    OutputDevice(String),
     AudioQuality(AudioQuality),
     LyricsEnabled(bool),
     OnboardingDone(bool),
@@ -363,6 +368,9 @@ impl Settings {
             SettingsChange::DoubleClick(v) => next.double_click = v,
             SettingsChange::ResumeQueue(v) => next.resume_queue = v,
             SettingsChange::PauseOnDeviceChange(v) => next.pause_on_device_change = v,
+            SettingsChange::OutputDevice(v) => {
+                next.output_device = v.trim().chars().take(256).collect();
+            }
             SettingsChange::AudioQuality(v) => next.audio_quality = v,
             SettingsChange::LyricsEnabled(v) => next.lyrics_enabled = v,
             SettingsChange::OnboardingDone(v) => next.onboarding_done = v,
@@ -435,10 +443,11 @@ fn sanitize_presets(presets: Vec<EqPreset>) -> Vec<EqPreset> {
 
 impl Versioned for Settings {
     const FILE: &'static str = "settings.json";
-    const VERSION: u32 = 4;
+    const VERSION: u32 = 5;
 
     /// v0 files used `lang` (a code), `dark` (bool) and `cache_mb`.
-    /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo`; v3 files predate `provider_archive`.
+    /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo`;
+    /// v3 files predate `provider_archive`; v4 files predate `output_device`.
     fn migrate(mut doc: Value, from: u32) -> Value {
         let Some(o) = doc.as_object_mut() else {
             return doc;
@@ -467,6 +476,10 @@ impl Versioned for Settings {
             o.entry("provider_archive").or_insert(Value::Bool(false));
             o.entry("archive_require_license")
                 .or_insert(Value::Bool(true));
+        }
+        if from <= 4 {
+            o.entry("output_device")
+                .or_insert(Value::String(String::new()));
         }
         doc
     }
@@ -640,7 +653,7 @@ mod tests {
         store.flush().unwrap();
         let raw = std::fs::read_to_string(d.join("settings.json")).unwrap();
         assert!(
-            raw.contains("\"version\":4")
+            raw.contains(&format!("\"version\":{}", Settings::VERSION))
                 && !raw.contains("\"lang\"")
                 && !raw.contains("legacy_flag")
         );
@@ -778,6 +791,20 @@ mod tests {
         };
         let c = Settings::default().apply(SettingsChange::Custom(custom));
         assert_eq!(c.custom.radius, crate::store::customize::RADIUS_MAX);
+    }
+
+    #[test]
+    fn v4_settings_migrates_to_v5_with_default_output_device() {
+        let d = dir();
+        std::fs::write(
+            d.join("settings.json"),
+            br#"{"version":4,"audio_quality":"high","pause_on_device_change":true}"#,
+        )
+        .unwrap();
+        let s = Store::<Settings>::open(&d).get();
+        assert_eq!(s.output_device, "");
+        assert_eq!(s.audio_quality, AudioQuality::High);
+        assert!(s.pause_on_device_change);
     }
 }
 

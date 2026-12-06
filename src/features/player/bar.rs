@@ -12,9 +12,14 @@ use super::state::{
 };
 use crate::i18n::t;
 use crate::model::Track;
-use crate::player::controller::{self as ctl, Status};
+use crate::player::controller::{self as ctl, Status, OUTPUT_DEVICES};
+use crate::player::engine;
 use crate::routes::Route;
-use crate::ui::{CoverThumb, Icon, IconButton, IconButtonSize, Tooltip, TooltipAlign};
+use crate::store::{self, SettingsChange};
+use crate::ui::{
+    CoverThumb, DropdownMenu, Icon, IconButton, IconButtonSize, MenuAlign, MenuItem, Tooltip,
+    TooltipAlign,
+};
 
 #[component]
 pub fn PlayerBar() -> Element {
@@ -213,6 +218,44 @@ fn ShortcutsButton() -> Element {
 }
 
 #[component]
+fn OutputDeviceButton() -> Element {
+    let devices = OUTPUT_DEVICES.read().clone();
+    let current = store::settings().get().output_device.clone();
+    rsx! {
+        DropdownMenu {
+            icon: "audio-lines",
+            aria_label: t("player.output.label"),
+            align: MenuAlign::End,
+            MenuItem {
+                icon: if current.is_empty() { "check" } else { "audio-lines" },
+                label: t("settings.playback.output_device.default"),
+                onselect: move |_| {
+                    engine::set_output_device("");
+                    crate::features::settings::boot::commit(SettingsChange::OutputDevice(String::new()));
+                },
+            }
+            for d in devices {
+                {
+                    let id = d.id.clone();
+                    let active = current == id;
+                    rsx! {
+                        MenuItem {
+                            key: "{d.id}",
+                            icon: if active { "check" } else { "" },
+                            label: d.label.clone(),
+                            onselect: move |_| {
+                                engine::set_output_device(&id);
+                                crate::features::settings::boot::commit(SettingsChange::OutputDevice(id.clone()));
+                            },
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
 fn RightControls() -> Element {
     let drawer = *DRAWER.read();
     let c = crate::features::settings::boot::CUSTOM.read().clone();
@@ -244,6 +287,7 @@ fn RightControls() -> Element {
             if c.bar_volume {
                 VolumeControl { slider_class: "w-16 min-[1100px]:w-24" }
             }
+            OutputDeviceButton {}
             // The cover opens fullscreen too, so this button can give way on narrow windows.
             if c.bar_fullscreen {
             div { class: "hidden min-[1100px]:block",

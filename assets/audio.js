@@ -26,6 +26,7 @@
   var wantPlay = false;
   var lastTime = 0;
   var outputs = -1;
+  var selectedOutput = '';
 
   function send(o) { o.g = gen; try { dioxus.send(o); } catch (e) { /* page is going away */ } }
   function store(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { /* storage may be blocked */ } }
@@ -70,22 +71,32 @@
     });
   }
 
-  /* Output device removed (headphones unplugged): the number of audio outputs shrinks. */
-  function countOutputs() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve(-1);
+  /* Output device enumeration & removal detection (never requests microphone permission). */
+  function refreshDevices(checkLoss) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve();
     return navigator.mediaDevices.enumerateDevices().then(function (list) {
-      return list.filter(function (d) { return d.kind === 'audiooutput'; }).length;
-    }, function () { return -1; });
+      var outs = window.owAudioDevices ? window.owAudioDevices.normalizeOutputs(list) : [];
+      send({ t: 'devices', list: outs });
+      if (checkLoss) {
+        var lost = (outputs >= 0 && outs.length < outputs) ||
+          (window.owAudioDevices && window.owAudioDevices.resolveDeviceLoss(outs, selectedOutput).lost);
+        if (lost) send({ t: 'device_lost' });
+      }
+      outputs = outs.length;
+    }, function () { /* ignore */ });
   }
-  function onDevices() {
-    countOutputs().then(function (n) {
-      if (outputs >= 0 && n >= 0 && n < outputs) send({ t: 'device_lost' });
-      if (n >= 0) outputs = n;
-    });
+  function onDevices() { refreshDevices(true); }
+  function setOutput(id) {
+    selectedOutput = typeof id === 'string' ? id : '';
+    window.owAudio.sinkId = selectedOutput;
+    if (typeof a.setSinkId === 'function') {
+      a.setSinkId(selectedOutput).catch(function () { /* unsupported or device gone */ });
+    }
+    if (window.owFx && window.owFx.setSinkId) window.owFx.setSinkId(selectedOutput);
   }
   if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
     navigator.mediaDevices.addEventListener('devicechange', onDevices);
-    countOutputs().then(function (n) { outputs = n; });
+    refreshDevices(false);
   }
 
   /* Sleep timer: lower the volume to silence over `secs`, pause, then put the volume back.
@@ -129,7 +140,8 @@
         case 'seek': try { a.currentTime = Math.max(0, m.pos); } catch (e) { /* ignore */ } time(true); break;
         case 'volume': a.volume = Math.min(1, Math.max(0, m.v)); store('ow.volume', a.volume); break;
         case 'mute': a.muted = !!m.on; store('ow.muted', a.muted); break;
-        case 'hello': volume(); break;
+        case 'hello': volume(); refreshDevices(false); break;
+        case 'output': setOutput(m.id); break;
         case 'fx': if (window.owFx) window.owFx.apply(m); break;
         case 'fade_pause': fadePause(m.secs); break;
         case 'fade_cancel': fadeCancel(); break;

@@ -61,6 +61,7 @@ pub static POSITION: GlobalSignal<f64> = Signal::global(|| 0.0);
 pub static DURATION: GlobalSignal<f64> = Signal::global(|| 0.0);
 pub static VOLUME: GlobalSignal<f64> = Signal::global(|| 0.8);
 pub static MUTED: GlobalSignal<bool> = Signal::global(|| false);
+pub static OUTPUT_DEVICES: GlobalSignal<Vec<engine::AudioDevice>> = Signal::global(Vec::new);
 
 /// Non-reactive bookkeeping (the UI thread is the only user).
 #[derive(Default)]

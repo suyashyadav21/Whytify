@@ -10,7 +10,17 @@ use serde::Deserialize;
 use serde_json::json;
 
 /// The audio bridge script, injected once by [`run_events`].
-pub const AUDIO_JS: &str = include_str!("../../assets/audio.js");
+pub const AUDIO_JS: &str = concat!(
+    include_str!("../../assets/audio_devices.js"),
+    "\n",
+    include_str!("../../assets/audio.js")
+);
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct AudioDevice {
+    pub id: String,
+    pub label: String,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -42,6 +52,9 @@ pub enum AudioEvent {
         v: f64,
         muted: bool,
     },
+    Devices {
+        list: Vec<AudioDevice>,
+    },
     DeviceLost,
     /// The sound effects could not start (Web Audio or the pitch worklet is unavailable).
     FxFailed,
@@ -54,7 +67,10 @@ impl AudioEvent {
             AudioEvent::Time { g, .. }
             | AudioEvent::State { g, .. }
             | AudioEvent::Error { g, .. } => Some(*g),
-            AudioEvent::Vol { .. } | AudioEvent::DeviceLost | AudioEvent::FxFailed => None,
+            AudioEvent::Vol { .. }
+            | AudioEvent::Devices { .. }
+            | AudioEvent::DeviceLost
+            | AudioEvent::FxFailed => None,
         }
     }
 }
@@ -97,6 +113,10 @@ fn cmd(value: serde_json::Value) {
 pub async fn run_events(mut handler: impl FnMut(AudioEvent)) {
     let mut eval = document::eval(&format!("{AUDIO_JS}\n{}", super::effects::SCRIPTS));
     cmd(json!({ "c": "hello" }));
+    let saved_output = crate::store::settings().get().output_device.clone();
+    if !saved_output.is_empty() {
+        set_output_device(&saved_output);
+    }
     super::effects::push_current();
     while let Ok(value) = eval.recv::<serde_json::Value>().await {
         if let Some(event) = parse_event(value) {
@@ -133,6 +153,10 @@ pub fn set_volume(volume: f64) {
 
 pub fn set_muted(muted: bool) {
     cmd(json!({ "c": "mute", "on": muted }));
+}
+
+pub fn set_output_device(id: &str) {
+    cmd(json!({ "c": "output", "id": id }));
 }
 
 #[cfg(test)]
@@ -178,6 +202,15 @@ mod tests {
         assert_eq!(
             parse_event(json!({"t":"fx_failed","g":9})),
             Some(AudioEvent::FxFailed)
+        );
+        assert_eq!(
+            parse_event(json!({"t":"devices","g":1,"list":[{"id":"default","label":"Output 1"}]})),
+            Some(AudioEvent::Devices {
+                list: vec![AudioDevice {
+                    id: "default".into(),
+                    label: "Output 1".into(),
+                }]
+            })
         );
     }
 

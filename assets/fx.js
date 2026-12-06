@@ -80,6 +80,9 @@
       n.analyser.fftSize = 2048;
       n.conv.normalize = true;
       g = n;
+      if (host.sinkId && typeof ctx.setSinkId === 'function') {
+        ctx.setSinkId(host.sinkId).catch(function () {});
+      }
       ctx.addEventListener('statechange', function () { if (ctx.state === 'suspended' && !a.paused) ctx.resume().catch(function () {}); });
       resolve(n);
     }).catch(function (e) { building = null; fail(String(e && e.message || e)); throw e; });
@@ -272,6 +275,7 @@
 
   window.owFx = {
     apply: apply, probe: probe, viz: viz,
+    setSinkId: function (id) { if (g && typeof g.ctx.setSinkId === 'function') g.ctx.setSinkId(id || '').catch(function () {}); },
     /* Seconds of delay the pitch shifter adds while it is in the path (diagnostics). */
     latency: function () { return g && g.stretch ? g.stretch.latency() : Promise.resolve(0); },
     dispose: function () {
