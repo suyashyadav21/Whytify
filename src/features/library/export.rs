@@ -200,7 +200,12 @@ pub fn export_playlist(playlist: Playlist, format: ExportFormat) {
                     .file_name()
                     .and_then(|n| n.to_str())
                     .unwrap_or(&suggested);
-                toast_success(t_args("playlist.export.saved", &[("file", name)]));
+                let msg = t_args("playlist.export.saved", &[("file", name)]);
+                if format == ExportFormat::M3u8 {
+                    toast_success(format!("{msg} — {}", t("playlist.export.m3u8.note")));
+                } else {
+                    toast_success(msg);
+                }
             }
             Err(e) => toast_error(format!("{}: {e}", t("playlist.export.failed"))),
         }

@@ -42,6 +42,7 @@ pub fn MenuItem(
     #[props(into, default)]
     image: Option<String>,
     #[props(into, default)] shortcut: Option<String>,
+    #[props(into, default)] title: Option<String>,
     #[props(default)] danger: bool,
     #[props(default)] disabled: bool,
     /// Makes the item one choice of a set (`menuitemradio`), ticked when true.
@@ -59,6 +60,7 @@ pub fn MenuItem(
         button {
             r#type: "button",
             role: if checked.is_some() { "menuitemradio" } else { "menuitem" },
+            title: title.as_deref(),
             "aria-checked": checked.map(|c| c.to_string()),
             tabindex: "-1",
             disabled,

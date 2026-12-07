@@ -538,6 +538,7 @@
   "playlist.export.csv": "Export CSV",
   "playlist.export.failed": "Export failed",
   "playlist.export.m3u8": "Export M3U8 (includes local file paths)",
+  "playlist.export.m3u8.note": "Online tracks are saved as links and may not play in other players.",
   "playlist.export.saved": "Exported to {file}",
   "playlist.empty.title": "Цей плейлист порожній",
   "playlist.fx.active": "FX preset",

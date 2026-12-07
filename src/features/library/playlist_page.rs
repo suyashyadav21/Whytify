@@ -229,6 +229,7 @@ fn PlaylistView(playlist: crate::model::Playlist) -> Element {
                         MenuItem {
                             icon: "download",
                             label: t("playlist.export.m3u8"),
+                            title: t("playlist.export.m3u8.note"),
                             disabled: empty,
                             onselect: move |()| export_playlist(export_m3u8_pl.clone(), ExportFormat::M3u8),
                         }
