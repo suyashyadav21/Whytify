@@ -518,6 +518,11 @@ pub fn provider_health() -> Vec<(ProviderId, super::health::ProviderHealthEntry)
     }
 }
 
+/// Return the local filesystem path for a registered local track id, if known.
+pub fn local_path(track_id: &str) -> Option<PathBuf> {
+    backend_ref().ok()?.media.local_path(track_id)
+}
+
 /// Read ReplayGain tags or cached loudness for a local track; optionally schedules background
 /// measurement if not yet cached (never blocks playback or changes gain mid-track).
 pub async fn local_loudness(

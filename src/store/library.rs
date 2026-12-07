@@ -2,7 +2,7 @@
 //! queue and local files. All operations are pure: they take `&self` and return a new `Library`.
 pub use super::library_io::cap_queue;
 use crate::{
-    model::{Id, Playlist, Text, Track},
+    model::{Id, Playlist, PlaylistFolder, Text, Track},
     player::queue::QueueSnapshot,
 };
 use serde::{Deserialize, Serialize};
@@ -40,6 +40,9 @@ impl HistoryEntry {
 #[serde(default)]
 pub struct Library {
     pub playlists: Vec<Playlist>,
+    /// Depth-1 folders for organizing playlists.
+    #[serde(default)]
+    pub folders: Vec<PlaylistFolder>,
     /// Newest like first.
     pub liked: Vec<Track>,
     /// Most recent play first; one entry per track, capped at [`HISTORY_CAP`].
@@ -92,6 +95,7 @@ impl Library {
             updated_ms: now_ms,
             cover: None,
             fx_preset: None,
+            folder_id: None,
         };
         Library {
             playlists: [self.playlists.clone(), vec![playlist]].concat(),
@@ -103,6 +107,92 @@ impl Library {
     pub fn set_playlist_cover(&self, id: &str, cover: Option<String>, now_ms: u64) -> Library {
         with_playlist(self, id, |p| Playlist {
             cover: cover.clone(),
+            updated_ms: now_ms,
+            ..p.clone()
+        })
+    }
+
+    #[cfg(test)]
+    pub fn folder(&self, id: &str) -> Option<&PlaylistFolder> {
+        self.folders.iter().find(|f| f.id == id)
+    }
+
+    pub fn create_folder(&self, id: &str, name: &str, now_ms: u64) -> Library {
+        let folder = PlaylistFolder {
+            id: id.into(),
+            name: clean_name(name),
+            created_ms: now_ms,
+            updated_ms: now_ms,
+        };
+        Library {
+            folders: [self.folders.clone(), vec![folder]].concat(),
+            ..self.clone()
+        }
+    }
+
+    pub fn rename_folder(&self, id: &str, name: &str, now_ms: u64) -> Library {
+        let name = clean_name(name);
+        if name.is_empty() {
+            return self.clone();
+        }
+        Library {
+            folders: self
+                .folders
+                .iter()
+                .map(|f| {
+                    if f.id == id {
+                        PlaylistFolder {
+                            name: name.clone(),
+                            updated_ms: now_ms,
+                            ..f.clone()
+                        }
+                    } else {
+                        f.clone()
+                    }
+                })
+                .collect(),
+            ..self.clone()
+        }
+    }
+
+    /// Delete a folder without deleting any playlists inside it (they become ungrouped).
+    pub fn delete_folder(&self, id: &str, now_ms: u64) -> Library {
+        Library {
+            folders: self
+                .folders
+                .iter()
+                .filter(|f| f.id != id)
+                .cloned()
+                .collect(),
+            playlists: self
+                .playlists
+                .iter()
+                .map(|p| {
+                    if p.folder_id.as_deref() == Some(id) {
+                        Playlist {
+                            folder_id: None,
+                            updated_ms: now_ms,
+                            ..p.clone()
+                        }
+                    } else {
+                        p.clone()
+                    }
+                })
+                .collect(),
+            ..self.clone()
+        }
+    }
+
+    /// Move `playlist_id` into `folder_id` (or out to root with `None`).
+    pub fn move_playlist_to_folder(
+        &self,
+        playlist_id: &str,
+        folder_id: Option<&str>,
+        now_ms: u64,
+    ) -> Library {
+        let valid_folder = folder_id.filter(|fid| self.folders.iter().any(|f| f.id == *fid));
+        with_playlist(self, playlist_id, |p| Playlist {
+            folder_id: valid_folder.map(Into::into),
             updated_ms: now_ms,
             ..p.clone()
         })
@@ -473,5 +563,38 @@ mod ia_persistence_tests {
         let json = serde_json::to_string(&updated).unwrap();
         let back: Library = serde_json::from_str(&json).unwrap();
         assert_eq!(back.playlist("p2").unwrap().fx_preset, Some(preset));
+    }
+
+    #[test]
+    fn create_rename_move_and_delete_folder_preserves_playlists_and_backup() {
+        let mut lib = Library::default()
+            .create_playlist("p1", "Morning", 10)
+            .create_playlist("p2", "Night", 11)
+            .create_folder("f1", "Moods", 12);
+        assert_eq!(lib.folders.len(), 1);
+        assert_eq!(lib.folder("f1").unwrap().name.as_str(), "Moods");
+
+        lib = lib
+            .rename_folder("f1", "Vibes", 15)
+            .move_playlist_to_folder("p1", Some("f1"), 16);
+        assert_eq!(lib.folder("f1").unwrap().name.as_str(), "Vibes");
+        assert_eq!(lib.playlist("p1").unwrap().folder_id.as_deref(), Some("f1"));
+        assert_eq!(lib.playlist("p2").unwrap().folder_id, None);
+
+        // Backup/restore preserves folders and playlist folder_id.
+        let bytes =
+            serde_json::to_vec(&backup::to_backup(&Settings::default(), &lib, 200)).unwrap();
+        let (_s, restored) = backup::from_backup(&bytes).unwrap();
+        assert_eq!(restored.folders, lib.folders);
+        assert_eq!(
+            restored.playlist("p1").unwrap().folder_id.as_deref(),
+            Some("f1")
+        );
+
+        // Deleting the folder ungroups p1 without deleting it.
+        let after_del = restored.delete_folder("f1", 25);
+        assert!(after_del.folders.is_empty());
+        assert_eq!(after_del.playlists.len(), 2);
+        assert_eq!(after_del.playlist("p1").unwrap().folder_id, None);
     }
 }

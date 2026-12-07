@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 
 use super::actions::{after_menu_closes, go_to_search, play_playlist_all, shuffle_playlist_all};
 use super::cover::CoverMosaic;
+use super::export::{export_playlist, ExportFormat};
 use super::logic::{backdrop, playlist_art, playlist_summary};
 use super::title_editor::TitleEditor;
 use crate::features::shell::pages::{BackButton, Page};
@@ -101,6 +102,10 @@ fn PlaylistView(playlist: crate::model::Playlist) -> Element {
     let (reorder_id, remove_id) = (id.clone(), id.clone());
     let (cover_id, uncover_id) = (id.clone(), id.clone());
     let (fx_save_id, fx_clear_id) = (id.clone(), id.clone());
+    let (export_m3u8_pl, export_csv_pl) = (playlist.clone(), playlist.clone());
+    let folders = library().folders.clone();
+    let current_folder_id = playlist.folder_id.clone();
+    let move_id_base = id.clone();
     let has_cover = playlist.cover.as_deref().is_some_and(|c| !c.is_empty());
     let fx_preset = playlist.fx_preset.clone();
     let (play_preset, shuffle_preset) = (fx_preset.clone(), fx_preset.clone());
@@ -181,6 +186,57 @@ fn PlaylistView(playlist: crate::model::Playlist) -> Element {
                                     crate::player::effects::restore_transient_preset();
                                 },
                             }
+                        }
+                        if !folders.is_empty() || current_folder_id.is_some() {
+                            MenuSeparator {}
+                            for f in folders.iter() {
+                                {
+                                    let fid = f.id.to_string();
+                                    let fname = f.name.to_string();
+                                    let pid = move_id_base.clone();
+                                    let selected = current_folder_id.as_deref() == Some(fid.as_str());
+                                    rsx! {
+                                        MenuItem {
+                                            key: "mv-{fid}",
+                                            icon: if selected { "check" } else { "folder" },
+                                            label: t_args("folder.move_to", &[("name", &fname)]),
+                                            onselect: move |()| {
+                                                let pid = pid.clone();
+                                                let fid = fid.clone();
+                                                update_library(move |l| l.move_playlist_to_folder(&pid, Some(&fid), now_ms()));
+                                            },
+                                        }
+                                    }
+                                }
+                            }
+                            if current_folder_id.is_some() {
+                                {
+                                    let pid = move_id_base.clone();
+                                    rsx! {
+                                        MenuItem {
+                                            icon: "x",
+                                            label: t("folder.remove_from"),
+                                            onselect: move |()| {
+                                                let pid = pid.clone();
+                                                update_library(move |l| l.move_playlist_to_folder(&pid, None, now_ms()));
+                                            },
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        MenuSeparator {}
+                        MenuItem {
+                            icon: "download",
+                            label: t("playlist.export.m3u8"),
+                            disabled: empty,
+                            onselect: move |()| export_playlist(export_m3u8_pl.clone(), ExportFormat::M3u8),
+                        }
+                        MenuItem {
+                            icon: "download",
+                            label: t("playlist.export.csv"),
+                            disabled: empty,
+                            onselect: move |()| export_playlist(export_csv_pl.clone(), ExportFormat::Csv),
                         }
                         MenuSeparator {}
                         MenuItem {

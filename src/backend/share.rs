@@ -361,6 +361,44 @@ pub async fn fetch(id: &str) -> Result<Shared, ShareError> {
     })
 }
 
+#[cfg(test)]
+mod privacy_tests {
+    use super::*;
+    use crate::model::{Playlist, PlaylistFxPreset};
+
+    #[test]
+    fn share_payload_excludes_folder_id_and_fx_preset() {
+        let playlist = Playlist {
+            id: "pl-1".into(),
+            name: "Roadtrip".into(),
+            tracks: vec![Track {
+                id: "dQw4w9WgXcQ".into(),
+                title: "Song".into(),
+                ..Default::default()
+            }],
+            created_ms: 1,
+            updated_ms: 2,
+            fx_preset: Some(PlaylistFxPreset {
+                bass: 6,
+                ..Default::default()
+            }),
+            folder_id: Some("folder-secret".into()),
+            cover: None,
+        };
+        let encoded = encode(&playlist.name, &playlist.tracks, false).unwrap();
+        let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(encoded)
+            .unwrap();
+        let mut json = String::new();
+        DeflateDecoder::new(&raw[..])
+            .read_to_string(&mut json)
+            .unwrap();
+        assert!(!json.contains("folder_id"));
+        assert!(!json.contains("folder-secret"));
+        assert!(!json.contains("fx_preset"));
+    }
+}
+
 // Local-only tests (see build.rs); `include!` keeps rustfmt from looking for the file.
 #[cfg(all(test, private_tests))]
 mod tests {

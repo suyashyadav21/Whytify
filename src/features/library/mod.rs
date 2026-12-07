@@ -3,6 +3,7 @@
 pub mod actions;
 pub mod cover;
 mod downloads_tab;
+pub mod export;
 pub mod logic;
 pub mod new_dialog;
 pub mod page;

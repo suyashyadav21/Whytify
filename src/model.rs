@@ -296,6 +296,16 @@ pub struct PlaylistFxPreset {
     pub fade: u8,
 }
 
+/// A depth-1 folder grouping user playlists in the library.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PlaylistFolder {
+    pub id: Id,
+    pub name: Text,
+    pub created_ms: u64,
+    pub updated_ms: u64,
+}
+
 /// A user playlist stored in the library.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -307,6 +317,8 @@ pub struct Playlist {
     pub updated_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fx_preset: Option<PlaylistFxPreset>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_id: Option<Id>,
     /// A picture the user chose (`owcover:<hash>`); `None` shows the mosaic of the tracks.
     pub cover: Option<String>,
 }

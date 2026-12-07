@@ -6,7 +6,7 @@ use super::library::{
 use super::persist::{self, Read};
 use super::versioned::{LoadReport, Sidecar, Versioned};
 use crate::{
-    model::{Id, Playlist, Track},
+    model::{Id, Playlist, PlaylistFolder, Track},
     player::queue::QueueSnapshot,
 };
 use serde::{de::DeserializeOwned, Deserialize};
@@ -100,6 +100,11 @@ fn salvage_playlists(value: Option<&Value>, dropped: &mut Vec<Value>) -> Vec<Pla
                 fx_preset: o
                     .get("fx_preset")
                     .and_then(|v| serde_json::from_value(v.clone()).ok()),
+                folder_id: o
+                    .get("folder_id")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(Into::into),
             })
         })
         .collect()
@@ -107,9 +112,10 @@ fn salvage_playlists(value: Option<&Value>, dropped: &mut Vec<Value>) -> Vec<Pla
 
 impl Versioned for Library {
     const FILE: &'static str = "library.json";
-    const VERSION: u32 = 1;
+    const VERSION: u32 = 2;
 
     /// v0 files called the liked list `likes` and the history `recent`.
+    /// v1 files predate `folders` and `Playlist.folder_id`.
     fn migrate(mut doc: Value, from: u32) -> Value {
         let Some(o) = doc.as_object_mut() else {
             return doc;
@@ -121,6 +127,9 @@ impl Versioned for Library {
                 }
             }
         }
+        if from <= 1 {
+            o.entry("folders").or_insert(Value::Array(Vec::new()));
+        }
         doc
     }
 
@@ -129,6 +138,9 @@ impl Versioned for Library {
         let o = doc.as_object()?;
         Some(Self {
             playlists: salvage_playlists(o.get("playlists"), dropped),
+            folders: salvage_items(o.get("folders"), dropped, |f: &PlaylistFolder| {
+                !f.id.is_empty()
+            }),
             liked: salvage_items(o.get("liked"), dropped, has_id),
             history: salvage_items(o.get("history"), dropped, |h: &HistoryEntry| {
                 has_id(&h.track)
@@ -169,9 +181,43 @@ impl Versioned for Library {
     }
 
     fn sanitize(mut self) -> Self {
+        let folder_ids: std::collections::HashSet<&str> =
+            self.folders.iter().map(|f| f.id.as_str()).collect();
+        for p in &mut self.playlists {
+            if let Some(fid) = &p.folder_id {
+                if !folder_ids.contains(fid.as_str()) {
+                    p.folder_id = None;
+                }
+            }
+        }
         self.last_queue = self.last_queue.map(cap_queue);
         self.history.truncate(HISTORY_CAP);
         self.recent_searches.truncate(SEARCH_CAP);
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::Store;
+
+    #[test]
+    fn v1_library_migrates_to_v2_with_empty_folders_and_preserves_fields() {
+        let dir = std::env::temp_dir().join(format!("wt-lib-v2-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("library.json"),
+            br#"{"version":1,"playlists":[{"id":"p1","name":"Chill","tracks":[{"id":"ia-x","title":"Song","artists":[],"duration_ms":1000,"license":"cc0","ia_source":["ident","file.mp3"]}],"created_ms":1,"updated_ms":2,"fx_preset":{"bass":4}}],"liked":[],"history":[],"recent_searches":[],"local_files":[],"lyric_offsets":[]}"#,
+        )
+        .unwrap();
+        let lib = Store::<Library>::open(&dir).get();
+        assert!(lib.folders.is_empty());
+        assert_eq!(lib.playlists.len(), 1);
+        assert_eq!(lib.playlists[0].folder_id, None);
+        assert_eq!(lib.playlists[0].fx_preset.as_ref().unwrap().bass, 4);
+        assert_eq!(lib.playlists[0].tracks[0].license.as_deref(), Some("cc0"));
+        assert!(lib.playlists[0].tracks[0].ia_source.is_some());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
