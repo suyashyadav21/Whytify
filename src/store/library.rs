@@ -2,7 +2,7 @@
 //! queue and local files. All operations are pure: they take `&self` and return a new `Library`.
 pub use super::library_io::cap_queue;
 use crate::{
-    model::{Id, Playlist, PlaylistFolder, Text, Track},
+    model::{Id, Playlist, PlaylistFolder, SmartPlaylist, Text, Track, TrackStat},
     player::queue::QueueSnapshot,
 };
 use serde::{Deserialize, Serialize};
@@ -43,10 +43,16 @@ pub struct Library {
     /// Depth-1 folders for organizing playlists.
     #[serde(default)]
     pub folders: Vec<PlaylistFolder>,
+    /// Rule-based playlists evaluated live over saved library tracks.
+    #[serde(default)]
+    pub smart_playlists: Vec<SmartPlaylist>,
     /// Newest like first.
     pub liked: Vec<Track>,
     /// Most recent play first; one entry per track, capped at [`HISTORY_CAP`].
     pub history: Vec<HistoryEntry>,
+    /// Unbounded per-track play counts and last-played timestamps (reused by Smart Playlists & Wrapped).
+    #[serde(default)]
+    pub track_stats: Vec<TrackStat>,
     /// Most recent search first, case-insensitively unique, capped at [`SEARCH_CAP`].
     pub recent_searches: Vec<String>,
     /// Persisted in [`LAST_QUEUE_FILE`]; still read from `library.json` of older versions.
@@ -198,6 +204,48 @@ impl Library {
         })
     }
 
+    pub fn smart_playlist(&self, id: &str) -> Option<&SmartPlaylist> {
+        self.smart_playlists.iter().find(|s| s.id == id)
+    }
+
+    pub fn create_smart_playlist(&self, mut sp: SmartPlaylist) -> Library {
+        sp.name = clean_name(&sp.name);
+        Library {
+            smart_playlists: [self.smart_playlists.clone(), vec![sp]].concat(),
+            ..self.clone()
+        }
+    }
+
+    pub fn update_smart_playlist(&self, mut sp: SmartPlaylist) -> Library {
+        sp.name = clean_name(&sp.name);
+        Library {
+            smart_playlists: self
+                .smart_playlists
+                .iter()
+                .map(|existing| {
+                    if existing.id == sp.id {
+                        sp.clone()
+                    } else {
+                        existing.clone()
+                    }
+                })
+                .collect(),
+            ..self.clone()
+        }
+    }
+
+    pub fn delete_smart_playlist(&self, id: &str) -> Library {
+        Library {
+            smart_playlists: self
+                .smart_playlists
+                .iter()
+                .filter(|s| s.id != id)
+                .cloned()
+                .collect(),
+            ..self.clone()
+        }
+    }
+
     pub fn set_playlist_fx_preset(
         &self,
         id: &str,
@@ -304,13 +352,20 @@ impl Library {
         }
     }
 
-    /// Put the track at the top of the history (replacing its older entry, keeping its count).
+    /// Put the track at the top of the history and update unbounded `track_stats`.
     pub fn record_play(&self, track: &Track, now_ms: u64) -> Library {
         let earlier = self.history.iter().find(|h| h.track.id == track.id);
+        let prev_plays = self
+            .track_stats
+            .iter()
+            .find(|s| s.id == track.id)
+            .map(|s| s.plays)
+            .unwrap_or_else(|| earlier.map_or(0, HistoryEntry::play_count));
+        let next_plays = prev_plays + 1;
         let entry = HistoryEntry {
             track: track.clone(),
             played_at_ms: now_ms,
-            plays: earlier.map_or(0, HistoryEntry::play_count) + 1,
+            plays: next_plays,
             skips: earlier.map_or(0, |h| h.skips),
         };
         let history = std::iter::once(entry)
@@ -322,8 +377,20 @@ impl Library {
             )
             .take(HISTORY_CAP)
             .collect();
+        let mut track_stats = self.track_stats.clone();
+        if let Some(stat) = track_stats.iter_mut().find(|s| s.id == track.id) {
+            stat.plays = next_plays;
+            stat.last_played_ms = stat.last_played_ms.max(now_ms);
+        } else {
+            track_stats.push(TrackStat {
+                id: track.id.clone(),
+                plays: next_plays,
+                last_played_ms: now_ms,
+            });
+        }
         Library {
             history,
+            track_stats,
             ..self.clone()
         }
     }
@@ -596,5 +663,45 @@ mod ia_persistence_tests {
         assert!(after_del.folders.is_empty());
         assert_eq!(after_del.playlists.len(), 2);
         assert_eq!(after_del.playlist("p1").unwrap().folder_id, None);
+    }
+
+    #[test]
+    fn record_play_updates_track_stats_beyond_history_cap_and_survives_backup() {
+        let mut lib = Library::default();
+        for i in 0..205u32 {
+            let t = Track {
+                id: format!("yt-{i:08}").into(),
+                title: format!("Song {i}").into(),
+                ..Default::default()
+            };
+            lib = lib.record_play(&t, 1_000 + u64::from(i));
+        }
+        assert_eq!(lib.history.len(), HISTORY_CAP);
+        assert_eq!(lib.track_stats.len(), 205);
+        let oldest = lib
+            .track_stats
+            .iter()
+            .find(|s| s.id == "yt-00000000")
+            .unwrap();
+        assert_eq!(oldest.plays, 1);
+        assert_eq!(oldest.last_played_ms, 1_000);
+
+        let sp = SmartPlaylist {
+            id: "sp-1".into(),
+            name: "Top Played".into(),
+            rules: vec![crate::model::SmartRule::Liked { value: true }],
+            match_all: true,
+            sort: None,
+            limit: Some(25),
+            created_ms: 10,
+            updated_ms: 10,
+            fx_preset: None,
+        };
+        lib = lib.create_smart_playlist(sp.clone());
+        let bytes =
+            serde_json::to_vec(&backup::to_backup(&Settings::default(), &lib, 500)).unwrap();
+        let (_s, restored) = backup::from_backup(&bytes).unwrap();
+        assert_eq!(restored.track_stats.len(), 205);
+        assert_eq!(restored.smart_playlist("sp-1"), Some(&sp));
     }
 }

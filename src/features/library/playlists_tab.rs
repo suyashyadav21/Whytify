@@ -8,6 +8,7 @@ use super::actions::{open_import, play_all};
 use super::cover::{NewPlaylistCard, PlaylistCard};
 use super::logic::mosaic;
 use super::new_dialog::open_new_playlist;
+use super::smart::{evaluate_smart_playlist, SmartPlaylistDialog};
 use crate::features::tracks::common::IllustratedEmpty;
 use crate::features::tracks::state::{library, update_library};
 use crate::i18n::{t, t_args, t_count};
@@ -107,12 +108,17 @@ pub fn PlaylistsTab() -> Element {
     let lib = library();
     let nav = navigator();
     let mut new_folder_open = use_signal(|| false);
+    let mut new_smart_open = use_signal(|| false);
     let mut rename_target: Signal<Option<(String, String)>> = use_signal(|| None);
     let mut delete_target: Signal<Option<(String, String)>> = use_signal(|| None);
     let mut collapsed: Signal<HashSet<String>> = use_signal(HashSet::new);
     let mut dragged: Signal<Option<String>> = use_signal(|| None);
 
-    if lib.playlists.is_empty() && lib.liked.is_empty() && lib.folders.is_empty() {
+    if lib.playlists.is_empty()
+        && lib.liked.is_empty()
+        && lib.folders.is_empty()
+        && lib.smart_playlists.is_empty()
+    {
         return rsx! {
             IllustratedEmpty {
                 icon: "list-music",
@@ -121,10 +127,24 @@ pub fn PlaylistsTab() -> Element {
                 Button { icon: "plus", onclick: move |_| open_new_playlist(), {t("library.empty.playlists.create")} }
                 Button {
                     variant: ButtonVariant::Secondary,
+                    icon: "sliders-horizontal",
+                    onclick: move |_| new_smart_open.set(true),
+                    {t("smart.new")}
+                }
+                Button {
+                    variant: ButtonVariant::Secondary,
                     icon: "download",
                     onclick: move |_| open_import(),
                     {t("library.empty.import")}
                 }
+            }
+            SmartPlaylistDialog {
+                open: new_smart_open(),
+                initial: None,
+                on_close: move |()| new_smart_open.set(false),
+                on_saved: move |id: String| {
+                    nav.push(Route::SmartPlaylist { id });
+                },
             }
         };
     }
@@ -143,6 +163,12 @@ pub fn PlaylistsTab() -> Element {
                     icon: "folder",
                     onclick: move |_| new_folder_open.set(true),
                     {t("folder.new")}
+                }
+                Button {
+                    variant: ButtonVariant::Secondary,
+                    icon: "sliders-horizontal",
+                    onclick: move |_| new_smart_open.set(true),
+                    {t("smart.new")}
                 }
             }
             for folder in folders.iter() {
@@ -260,6 +286,30 @@ pub fn PlaylistsTab() -> Element {
                         on_play: move |()| play_all(&liked_play),
                     }
                 }
+                for sp in lib.smart_playlists.iter() {
+                    {
+                        let sp_id = sp.id.to_string();
+                        let sp_name = sp.name.to_string();
+                        let evaluated = evaluate_smart_playlist(&lib, sp, now_ms());
+                        let art = mosaic(&evaluated);
+                        let play_set = evaluated.clone();
+                        rsx! {
+                            PlaylistCard {
+                                key: "sp-{sp.id}",
+                                title: sp_name.clone(),
+                                subtitle: format!("{} · {}", t("smart.badge"), t_count("common.songs", evaluated.len())),
+                                mosaic: art,
+                                icon: "sliders-horizontal",
+                                can_play: !evaluated.is_empty(),
+                                play_label: t_args("library.play_named", &[("name", &sp_name)]),
+                                on_open: move |()| {
+                                    nav.push(Route::SmartPlaylist { id: sp_id.clone() });
+                                },
+                                on_play: move |()| play_all(&play_set),
+                            }
+                        }
+                    }
+                }
                 for p in playlists.iter().filter(|p| {
                     !p.folder_id
                         .as_deref()
@@ -325,6 +375,14 @@ pub fn PlaylistsTab() -> Element {
         DeleteFolderDialog {
             folder: delete_target(),
             on_close: move |()| delete_target.set(None),
+        }
+        SmartPlaylistDialog {
+            open: new_smart_open(),
+            initial: None,
+            on_close: move |()| new_smart_open.set(false),
+            on_saved: move |id: String| {
+                nav.push(Route::SmartPlaylist { id });
+            },
         }
     }
 }

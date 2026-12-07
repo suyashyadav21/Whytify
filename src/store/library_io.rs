@@ -6,7 +6,7 @@ use super::library::{
 use super::persist::{self, Read};
 use super::versioned::{LoadReport, Sidecar, Versioned};
 use crate::{
-    model::{Id, Playlist, PlaylistFolder, Track},
+    model::{Id, Playlist, PlaylistFolder, SmartPlaylist, Track, TrackStat},
     player::queue::QueueSnapshot,
 };
 use serde::{de::DeserializeOwned, Deserialize};
@@ -112,10 +112,11 @@ fn salvage_playlists(value: Option<&Value>, dropped: &mut Vec<Value>) -> Vec<Pla
 
 impl Versioned for Library {
     const FILE: &'static str = "library.json";
-    const VERSION: u32 = 2;
+    const VERSION: u32 = 3;
 
     /// v0 files called the liked list `likes` and the history `recent`.
     /// v1 files predate `folders` and `Playlist.folder_id`.
+    /// v2 files predate `smart_playlists` and `track_stats` (seeded from `history`).
     fn migrate(mut doc: Value, from: u32) -> Value {
         let Some(o) = doc.as_object_mut() else {
             return doc;
@@ -130,21 +131,75 @@ impl Versioned for Library {
         if from <= 1 {
             o.entry("folders").or_insert(Value::Array(Vec::new()));
         }
+        if from <= 2 {
+            o.entry("smart_playlists")
+                .or_insert(Value::Array(Vec::new()));
+            let seeded: Vec<Value> = o
+                .get("history")
+                .and_then(Value::as_array)
+                .map(|hist| {
+                    hist.iter()
+                        .filter_map(|h| {
+                            let id = h.get("track")?.get("id")?.as_str()?;
+                            if id.is_empty() {
+                                return None;
+                            }
+                            let plays = h.get("plays").and_then(Value::as_u64).unwrap_or(0).max(1);
+                            let last_played_ms =
+                                h.get("played_at_ms").and_then(Value::as_u64).unwrap_or(0);
+                            Some(serde_json::json!({
+                                "id": id,
+                                "plays": plays,
+                                "last_played_ms": last_played_ms,
+                            }))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let missing_stats = o
+                .get("track_stats")
+                .and_then(Value::as_array)
+                .is_none_or(Vec::is_empty);
+            if missing_stats {
+                o.insert("track_stats".into(), Value::Array(seeded));
+            }
+        }
         doc
     }
 
     /// One bad playlist, track, like or history entry must not cost the user everything else.
     fn salvage(doc: &Value, dropped: &mut Vec<Value>) -> Option<Self> {
         let o = doc.as_object()?;
+        let history: Vec<HistoryEntry> =
+            salvage_items(o.get("history"), dropped, |h: &HistoryEntry| {
+                has_id(&h.track)
+            });
+        let mut track_stats = salvage_items(o.get("track_stats"), dropped, |s: &TrackStat| {
+            !s.id.is_empty()
+        });
+        if track_stats.is_empty() && !history.is_empty() {
+            track_stats = history
+                .iter()
+                .map(|h| TrackStat {
+                    id: h.track.id.clone(),
+                    plays: h.play_count(),
+                    last_played_ms: h.played_at_ms,
+                })
+                .collect();
+        }
         Some(Self {
             playlists: salvage_playlists(o.get("playlists"), dropped),
             folders: salvage_items(o.get("folders"), dropped, |f: &PlaylistFolder| {
                 !f.id.is_empty()
             }),
+            smart_playlists: salvage_items(
+                o.get("smart_playlists"),
+                dropped,
+                |s: &SmartPlaylist| !s.id.is_empty(),
+            ),
             liked: salvage_items(o.get("liked"), dropped, has_id),
-            history: salvage_items(o.get("history"), dropped, |h: &HistoryEntry| {
-                has_id(&h.track)
-            }),
+            history,
+            track_stats,
             recent_searches: salvage_items(o.get("recent_searches"), dropped, |_: &String| true),
             last_queue: o
                 .get("last_queue")
@@ -218,6 +273,26 @@ mod tests {
         assert_eq!(lib.playlists[0].fx_preset.as_ref().unwrap().bass, 4);
         assert_eq!(lib.playlists[0].tracks[0].license.as_deref(), Some("cc0"));
         assert!(lib.playlists[0].tracks[0].ia_source.is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn v2_library_migrates_to_v3_seeding_track_stats_from_history() {
+        let dir = std::env::temp_dir().join(format!("wt-lib-v3-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("library.json"),
+            br#"{"version":2,"folders":[{"id":"f1","name":"Favs","created_ms":1,"updated_ms":1}],"playlists":[{"id":"p1","name":"Chill","tracks":[],"created_ms":1,"updated_ms":2,"folder_id":"f1"}],"liked":[],"history":[{"track":{"id":"yt-1","title":"One","artists":[],"duration_ms":1000},"played_at_ms":999000,"plays":4,"skips":1}],"recent_searches":[],"local_files":[],"lyric_offsets":[]}"#,
+        )
+        .unwrap();
+        let lib = Store::<Library>::open(&dir).get();
+        assert!(lib.smart_playlists.is_empty());
+        assert_eq!(lib.track_stats.len(), 1);
+        assert_eq!(lib.track_stats[0].id.as_str(), "yt-1");
+        assert_eq!(lib.track_stats[0].plays, 4);
+        assert_eq!(lib.track_stats[0].last_played_ms, 999_000);
+        assert_eq!(lib.folders.len(), 1);
+        assert_eq!(lib.playlists[0].folder_id.as_deref(), Some("f1"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

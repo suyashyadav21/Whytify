@@ -56,6 +56,10 @@ pub fn SidebarPlaylists() -> Element {
         _ => None,
     };
     let liked_active = matches!(&route, Route::Library { tab } if tab == "liked");
+    let active_smart = match &route {
+        Route::SmartPlaylist { id } => Some(id.clone()),
+        _ => None,
+    };
     let liked_count = lib.liked.len();
     let liked_name = t("library.tab.liked");
     let folders = lib.folders.clone();
@@ -71,9 +75,10 @@ pub fn SidebarPlaylists() -> Element {
         .cloned()
         .collect();
     let items = recent_playlists(&ungrouped, MAX_ROWS);
+    let smart_lists = lib.smart_playlists.clone();
 
     rsx! {
-        if items.is_empty() && liked_count == 0 && folders.is_empty() {
+        if items.is_empty() && liked_count == 0 && folders.is_empty() && smart_lists.is_empty() {
             p { class: "px-3 py-2 text-sm text-muted max-[1099px]:hidden", "data-slot": "sidebar-playlists",
                 {t("sidebar.playlists_empty")}
             }
@@ -104,6 +109,32 @@ pub fn SidebarPlaylists() -> Element {
                             div { class: "min-w-0 flex-1 max-[1099px]:hidden",
                                 p { class: "truncate text-sm font-semibold text-fg", "{liked_name}" }
                                 p { class: "truncate text-xs text-muted", {t_count("common.songs", liked_count)} }
+                            }
+                        }
+                    }
+                }
+                for sp in smart_lists.iter() {
+                    {
+                        let is_active = active_smart.as_deref() == Some(sp.id.as_str());
+                        let sp_name = sp.name.to_string();
+                        rsx! {
+                            li { key: "sp-{sp.id}",
+                                Link {
+                                    to: Route::SmartPlaylist { id: sp.id.to_string() },
+                                    title: "{sp_name}",
+                                    "aria-label": "{sp_name}",
+                                    "aria-current": is_active.then_some("page"),
+                                    class: ROW,
+                                    div {
+                                        class: "flex h-11 w-11 flex-none items-center justify-center rounded-md bg-surface text-muted",
+                                        "aria-hidden": "true",
+                                        Icon { name: "sliders-horizontal", size: 20 }
+                                    }
+                                    div { class: "min-w-0 flex-1 max-[1099px]:hidden",
+                                        p { class: "truncate text-sm font-semibold text-fg", "{sp_name}" }
+                                        p { class: "truncate text-xs text-muted", {t("smart.badge")} }
+                                    }
+                                }
                             }
                         }
                     }

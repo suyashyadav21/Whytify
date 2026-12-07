@@ -296,6 +296,126 @@ pub struct PlaylistFxPreset {
     pub fade: u8,
 }
 
+/// Per-track play count and last-played timestamp (unbounded, unlike the 200-entry history).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TrackStat {
+    pub id: Id,
+    pub plays: u32,
+    pub last_played_ms: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SmartSource {
+    YouTube,
+    SoundCloud,
+    Local,
+    Audius,
+    Jamendo,
+    InternetArchive,
+}
+
+impl SmartSource {
+    pub const ALL: [Self; 6] = [
+        Self::YouTube,
+        Self::Local,
+        Self::SoundCloud,
+        Self::Audius,
+        Self::Jamendo,
+        Self::InternetArchive,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::YouTube => "youtube",
+            Self::SoundCloud => "soundcloud",
+            Self::Local => "local",
+            Self::Audius => "audius",
+            Self::Jamendo => "jamendo",
+            Self::InternetArchive => "archive",
+        }
+    }
+
+    pub fn from_id(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|v| v.id() == s)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::YouTube => "YouTube Music",
+            Self::SoundCloud => "SoundCloud",
+            Self::Local => "Local",
+            Self::Audius => "Audius",
+            Self::Jamendo => "Jamendo",
+            Self::InternetArchive => "Internet Archive",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CountOp {
+    AtLeast,
+    AtMost,
+    Exact,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SmartRule {
+    Liked {
+        value: bool,
+    },
+    PlayCount {
+        op: CountOp,
+        value: u32,
+    },
+    LastPlayed {
+        days: u32,
+        within: bool,
+    },
+    ArtistContains {
+        text: String,
+    },
+    DurationRange {
+        min_ms: Option<u64>,
+        max_ms: Option<u64>,
+    },
+    Source {
+        provider: SmartSource,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SmartSort {
+    Title,
+    Artist,
+    PlaysDesc,
+    LastPlayedDesc,
+    DurationAsc,
+    DurationDesc,
+}
+
+/// A rule-based playlist evaluated live over saved library tracks (never stores static tracks).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SmartPlaylist {
+    pub id: Id,
+    pub name: Text,
+    pub rules: Vec<SmartRule>,
+    pub match_all: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort: Option<SmartSort>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    pub created_ms: u64,
+    pub updated_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fx_preset: Option<PlaylistFxPreset>,
+}
+
 /// A depth-1 folder grouping user playlists in the library.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
