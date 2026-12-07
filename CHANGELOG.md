@@ -17,7 +17,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Parametric EQ mode (up to 8 bands with Low/Peak/High filters, frequency, Q, preamp, saveable curves, and automatic clipping guard).
 - Per-playlist effect presets applied transiently when playing a playlist without modifying `settings.json`, and restored afterwards unless manually edited.
 - Automatic retries (with a Try again action) when Spotify's playlist continuation endpoint transiently fails past 100 tracks.
-- ReplayGain / loudness normalization (Off / Track / Album + preamp) in Settings > Playback: reads local ReplayGain tags, measures untagged local files on play/prefetch in a low-priority background cache (`loudness-cache.json`), uses optional InnerTube loudness metadata for YouTube streams and downloads, and pauses real-time leveling whenever ReplayGain data is active.
+- ReplayGain / loudness normalization (Off / Track / Album + preamp, targeting `-14 LUFS`) in Settings > Playback: reads local `REPLAYGAIN_*` tags (converting `-18 LUFS` tag gains by `+4 dB` to match `-14 LUFS`), measures untagged local files on play/prefetch in a low-priority background cache (`loudness-cache.json`), uses optional InnerTube loudness metadata for YouTube streams and downloads, caps positive gain at `+3 dB` when peak is unknown (and prevents clipping when peak is known), and pauses real-time leveling whenever ReplayGain data is active.
 
 ## [0.2.6] - 2026-11-30
 

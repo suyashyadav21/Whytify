@@ -290,8 +290,20 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "manual timing check for 4-minute audio measurement"]
+    #[ignore = "manual timing check for audio loudness measurement"]
     fn bench_four_minute_wav_measurement() {
+        if let Some(file) = std::env::var_os("WHYTIFY_BENCH_FILE") {
+            let path = PathBuf::from(&file);
+            let start = std::time::Instant::now();
+            let (lufs, peak) = measure_file(&path).unwrap();
+            let elapsed = start.elapsed();
+            eprintln!(
+                "{} measured in {:.1} ms (lufs={lufs:.2}, peak={peak:.3})",
+                path.display(),
+                elapsed.as_secs_f64() * 1000.0
+            );
+            return;
+        }
         let dir = std::env::temp_dir().join(format!("wt-lufs-bench-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let wav = dir.join("four_min.wav");

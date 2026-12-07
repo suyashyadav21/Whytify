@@ -57,6 +57,13 @@ pub fn ratio_to_semitones(ratio: f64) -> f64 {
     }
 }
 
+/// Unified playback loudness target (LUFS) for measured, streamed, and tagged tracks.
+pub const REPLAYGAIN_TARGET_LUFS: f64 = -14.0;
+/// Standard ReplayGain tag reference loudness (LUFS).
+pub const REPLAYGAIN_TAG_REF_LUFS: f64 = -18.0;
+/// Offset added to `-18 LUFS` ReplayGain tags to match the `-14 LUFS` target (+4 dB).
+pub const REPLAYGAIN_TAG_TO_TARGET_DB: f64 = REPLAYGAIN_TARGET_LUFS - REPLAYGAIN_TAG_REF_LUFS;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TrackLoudness {
     pub track_gain_db: Option<f64>,
@@ -78,10 +85,30 @@ impl TrackLoudness {
             return Self::default();
         }
         Self {
-            track_gain_db: Some(-18.0 - lufs),
+            track_gain_db: Some(REPLAYGAIN_TARGET_LUFS - lufs),
             album_gain_db: None,
             track_peak: peak.filter(|p| p.is_finite() && *p > 0.0),
             album_peak: None,
+        }
+    }
+
+    /// Convert local `REPLAYGAIN_*` tag gains (referenced to -18 LUFS) to the -14 LUFS target.
+    pub fn from_replaygain_tags(
+        track_gain_db: Option<f64>,
+        album_gain_db: Option<f64>,
+        track_peak: Option<f64>,
+        album_peak: Option<f64>,
+    ) -> Self {
+        let shift = |g: Option<f64>| {
+            g.filter(|v| v.is_finite())
+                .map(|v| v + REPLAYGAIN_TAG_TO_TARGET_DB)
+        };
+        let valid_peak = |p: Option<f64>| p.filter(|v| v.is_finite() && *v > 0.0);
+        Self {
+            track_gain_db: shift(track_gain_db),
+            album_gain_db: shift(album_gain_db),
+            track_peak: valid_peak(track_peak),
+            album_peak: valid_peak(album_peak),
         }
     }
 
@@ -811,5 +838,18 @@ mod peq_tests {
         );
         fx.rg_mode = ReplayGainMode::Off;
         assert!(fx.is_neutral(), "Off mode must stay neutral even with gain");
+    }
+
+    #[test]
+    fn replaygain_tags_convert_from_minus_18_ref_to_minus_14_target() {
+        // A track at -12 LUFS has an -18 LUFS ReplayGain tag of -6 dB.
+        // Converted to our -14 LUFS target, both tagged and measured yield -2 dB.
+        let tagged =
+            TrackLoudness::from_replaygain_tags(Some(-6.0), Some(-5.5), Some(0.95), Some(0.98));
+        let measured = TrackLoudness::from_lufs(-12.0, Some(0.95));
+        assert_eq!(tagged.track_gain_db, Some(-2.0));
+        assert_eq!(tagged.album_gain_db, Some(-1.5));
+        assert_eq!(tagged.track_gain_db, measured.track_gain_db);
+        assert_eq!(tagged.track_peak, measured.track_peak);
     }
 }

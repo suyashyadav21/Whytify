@@ -528,12 +528,12 @@ pub async fn local_loudness(
     let path = b.media.local_path(track_id)?;
     let tags = super::local_tags::read_replaygain(&path);
     if tags.track_gain_db.is_some() || tags.album_gain_db.is_some() {
-        return Some(crate::player::effects::TrackLoudness {
-            track_gain_db: tags.track_gain_db,
-            album_gain_db: tags.album_gain_db,
-            track_peak: tags.track_peak,
-            album_peak: tags.album_peak,
-        });
+        return Some(crate::player::effects::TrackLoudness::from_replaygain_tags(
+            tags.track_gain_db,
+            tags.album_gain_db,
+            tags.track_peak,
+            tags.album_peak,
+        ));
     }
     if let Some((lufs, peak)) = b.loudness.get(&path) {
         return Some(crate::player::effects::TrackLoudness::from_lufs(

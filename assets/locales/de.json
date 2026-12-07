@@ -570,7 +570,7 @@
   "settings.fx.level_rg_note": "Paused automatically for tracks that have ReplayGain data.",
   "settings.fx.replaygain": "ReplayGain",
   "settings.fx.replaygain.album": "Album",
-  "settings.fx.replaygain.help": "Normalize playback loudness per track or album. Even out loudness is paused for tracks with ReplayGain data.",
+  "settings.fx.replaygain.help": "Normalize playback loudness per track or album to -14 LUFS. Even out loudness is paused for tracks with ReplayGain data.",
   "settings.fx.replaygain.preamp": "ReplayGain preamp",
   "settings.fx.replaygain.track": "Track",
   "settings.general.accent": "Akzentfarbe",
