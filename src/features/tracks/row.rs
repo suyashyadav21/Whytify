@@ -283,6 +283,13 @@ pub fn TrackRow(
                                 }
                             }
                             SourcePill { id: like_track.id.to_string(), include_youtube: show_all_sources }
+                            if crate::store::library().get().is_missing_local(like_track.id.as_str()) {
+                                span {
+                                    class: "flex-none rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-400",
+                                    title: t("watched.missing_badge"),
+                                    {t("watched.missing_badge")}
+                                }
+                            }
                         }
                         p { class: "truncate text-sm text-muted", title: "{artist_names}",
                             ArtistLinks { track: artist_track }

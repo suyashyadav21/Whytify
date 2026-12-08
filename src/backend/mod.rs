@@ -28,6 +28,7 @@ pub mod soundcloud;
 pub mod spotify_account;
 pub mod spotify_auth;
 pub mod translate;
+pub mod watched;
 pub mod ytdlp;
 
 pub use api::{data_dir, init};

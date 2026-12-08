@@ -51,6 +51,7 @@ Notes:
 * **Provider fallback**: when a track's primary stream fails (except local files and offline downloads), Whytify searches SoundCloud and any enabled providers (at most 2 providers total, under a 4-second deadline) using only the track title and artist. Disabled providers are never queried.
 * Reading the clipboard for a playlist link (import dialog) happens locally; the text is not sent
   anywhere unless it is a supported link and you continue.
+* **Watched local music folders** (Settings > Storage) are scanned strictly on your computer's local filesystem (`50,000` file cap, depth `12`, skipping symlinks, hidden/system files, and temporary files). File paths, metadata, and scan results never leave your device and make zero network requests.
 * Access to YouTube is governed by YouTube's own terms of service. Whytify is not affiliated with
   YouTube, Google, Spotify or LRCLIB.
 

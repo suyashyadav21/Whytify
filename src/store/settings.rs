@@ -363,6 +363,9 @@ pub struct Settings {
     /// ReplayGain preamp in dB (-12..=12).
     #[serde(default, deserialize_with = "lenient")]
     pub fx_rg_preamp_db: i8,
+    /// Watched local music folders (default empty).
+    #[serde(default)]
+    pub watched_folders: Vec<String>,
     /// Show the current song as "Listening to" in Discord (opt-in; talks only to local Discord).
     #[serde(deserialize_with = "lenient")]
     pub discord_enabled: bool,
@@ -429,6 +432,7 @@ impl Default for Settings {
             fx_fade: 0,
             fx_rg_mode: ReplayGainMode::Off,
             fx_rg_preamp_db: 0,
+            watched_folders: Vec::new(),
             discord_enabled: false,
             discord_app_id: String::new(),
             provider_audius: false,
@@ -474,6 +478,7 @@ pub enum SettingsChange {
     FxFade(u8),
     FxRgMode(ReplayGainMode),
     FxRgPreampDb(i8),
+    WatchedFolders(Vec<String>),
     DiscordEnabled(bool),
     DiscordAppId(String),
     ProviderAudius(bool),
@@ -525,6 +530,7 @@ impl Settings {
             SettingsChange::FxRgPreampDb(v) => {
                 next.fx_rg_preamp_db = v.clamp(-EQ_MAX_DB, EQ_MAX_DB);
             }
+            SettingsChange::WatchedFolders(v) => next.watched_folders = v,
             SettingsChange::DiscordEnabled(v) => next.discord_enabled = v,
             SettingsChange::DiscordAppId(v) => {
                 next.discord_app_id = v.trim().chars().take(64).collect();
@@ -611,7 +617,7 @@ fn sanitize_peq_presets(presets: Vec<PeqPreset>) -> Vec<PeqPreset> {
 
 impl Versioned for Settings {
     const FILE: &'static str = "settings.json";
-    const VERSION: u32 = 7;
+    const VERSION: u32 = 8;
 
     /// v0 files used `lang` (a code), `dark` (bool) and `cache_mb`.
     /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo`;
@@ -660,6 +666,10 @@ impl Versioned for Settings {
         if from <= 6 {
             o.entry("fx_rg_mode").or_insert(Value::String("off".into()));
             o.entry("fx_rg_preamp_db").or_insert(Value::from(0));
+        }
+        if from <= 7 {
+            o.entry("watched_folders")
+                .or_insert(Value::Array(Vec::new()));
         }
         doc
     }
@@ -1019,6 +1029,19 @@ mod tests {
         assert_eq!(s.fx_rg_preamp_db, 0);
         assert_eq!(s.fx_eq_mode, EqMode::Parametric);
         assert_eq!(s.fx_peq_preamp_db, 2);
+    }
+
+    #[test]
+    fn v7_settings_migrates_to_v8_with_empty_watched_folders() {
+        let d = dir();
+        std::fs::write(
+            d.join("settings.json"),
+            br#"{"version":7,"fx_rg_mode":"track","fx_rg_preamp_db":3}"#,
+        )
+        .unwrap();
+        let s = Store::<Settings>::open(&d).get();
+        assert!(s.watched_folders.is_empty());
+        assert_eq!(s.fx_rg_mode, ReplayGainMode::Track);
     }
 }
 

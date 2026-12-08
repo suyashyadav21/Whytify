@@ -59,6 +59,7 @@ pub fn Storage() -> Element {
                 }
             }
         }
+        super::watched::WatchedFoldersCard {}
         super::backup::BackupCard {}
         Dialog {
             open: confirm(),

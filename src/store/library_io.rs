@@ -112,12 +112,13 @@ fn salvage_playlists(value: Option<&Value>, dropped: &mut Vec<Value>) -> Vec<Pla
 
 impl Versioned for Library {
     const FILE: &'static str = "library.json";
-    const VERSION: u32 = 4;
+    const VERSION: u32 = 5;
 
     /// v0 files called the liked list `likes` and the history `recent`.
     /// v1 files predate `folders` and `Playlist.folder_id`.
     /// v2 files predate `smart_playlists` and `track_stats` (seeded from `history`).
     /// v3 files predate `merged_into`.
+    /// v4 files predate `missing_local`.
     fn migrate(mut doc: Value, from: u32) -> Value {
         let Some(o) = doc.as_object_mut() else {
             return doc;
@@ -168,6 +169,9 @@ impl Versioned for Library {
         if from <= 3 {
             o.entry("merged_into").or_insert(Value::Array(Vec::new()));
         }
+        if from <= 4 {
+            o.entry("missing_local").or_insert(Value::Array(Vec::new()));
+        }
         doc
     }
 
@@ -207,6 +211,7 @@ impl Versioned for Library {
             merged_into: salvage_items(o.get("merged_into"), dropped, |(dup, kept): &(Id, Id)| {
                 !dup.is_empty() && !kept.is_empty()
             }),
+            missing_local: salvage_items(o.get("missing_local"), dropped, |id: &Id| !id.is_empty()),
             recent_searches: salvage_items(o.get("recent_searches"), dropped, |_: &String| true),
             last_queue: o
                 .get("last_queue")
@@ -314,6 +319,20 @@ mod tests {
         .unwrap();
         let lib = Store::<Library>::open(&dir).get();
         assert!(lib.merged_into.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn v4_library_migrates_to_v5_with_empty_missing_local() {
+        let dir = std::env::temp_dir().join(format!("wt-lib-v5-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("library.json"),
+            br#"{"version":4,"folders":[],"smart_playlists":[],"playlists":[],"liked":[],"history":[],"track_stats":[],"merged_into":[],"recent_searches":[],"local_files":[],"lyric_offsets":[]}"#,
+        )
+        .unwrap();
+        let lib = Store::<Library>::open(&dir).get();
+        assert!(lib.missing_local.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -523,6 +523,29 @@ pub fn local_path(track_id: &str) -> Option<PathBuf> {
     backend_ref().ok()?.media.local_path(track_id)
 }
 
+pub fn watched_scan_status() -> super::watched::ScanStatus {
+    super::watched::scan_status()
+}
+
+pub fn cancel_watched_scan() {
+    super::watched::cancel_scan();
+}
+
+/// Start a background watched-folder scan (one folder at a time, low priority).
+pub fn start_watched_scan(
+    folders: Vec<PathBuf>,
+    lib: crate::store::Library,
+    on_done: impl FnOnce(super::watched::ScanPlan) + Send + 'static,
+) -> bool {
+    let Ok(b) = backend_ref() else {
+        return false;
+    };
+    let dir = data_dir();
+    let media = b.media.clone();
+    let _guard = b.rt.enter();
+    super::watched::start_scan_async(media, dir, folders, lib, on_done)
+}
+
 /// Read ReplayGain tags or cached loudness for a local track; optionally schedules background
 /// measurement if not yet cached (never blocks playback or changes gain mid-track).
 pub async fn local_loudness(

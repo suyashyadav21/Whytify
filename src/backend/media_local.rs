@@ -117,6 +117,36 @@ impl Media {
             .map_err(|e| MediaError::Io(e.to_string()))??;
         Ok(ids)
     }
+
+    pub fn local_paths_snapshot(&self) -> HashMap<String, PathBuf> {
+        locked(&self.files).clone()
+    }
+
+    /// Update registered paths for existing IDs (used when relinking moved/renamed files).
+    pub async fn update_local_paths(
+        &self,
+        updates: Vec<(String, PathBuf)>,
+    ) -> Result<(), MediaError> {
+        if updates.is_empty() {
+            return Ok(());
+        }
+        let _one_writer = self.registry_lock.lock().await;
+        if !self.reload_if_unreadable().await {
+            return Err(MediaError::Io(format!("{REGISTRY} cannot be read")));
+        }
+        let bytes = {
+            let mut files = locked(&self.files);
+            for (id, path) in updates {
+                files.insert(id, path);
+            }
+            snapshot(&files)?
+        };
+        let root = self.root.clone();
+        tokio::task::spawn_blocking(move || persist::write_atomic(&root, REGISTRY, &bytes))
+            .await
+            .map_err(|e| MediaError::Io(e.to_string()))??;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

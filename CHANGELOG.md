@@ -22,6 +22,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Playlist export to M3U8 (UTF-8 with local paths, `music.youtube.com` URLs, and source comments) and Excel-ready UTF-8 BOM CSV with formula-injection neutralization (preserving safe `[A-Za-z0-9_-]` track IDs).
 - Smart playlists (`library.json` v3) with live `O(n)` rule evaluation over saved library tracks (liked, play count, last played, artist, duration, source; AND/OR, sort, limit) and unbounded per-track `track_stats` seeded from play history.
 - Duplicate finder and safe merge (`library.json` v4): bucketed `O(N)` detection skipping live/remix/remaster variants, explicit user selection across mixed sources, pre-merge library-only backups (last 5 kept, wiped by Delete all my data), exact Undo, and `merged_into` tracking so merged duplicates are not re-added.
+- Watched local music folders (`settings.json` v8, `library.json` v5): configure watched folders in Settings > Storage with a 10-second delayed low-priority startup scan, manual Scan now / Cancel with progress, `50,000`-file and depth-`12` safety caps, symlink/hidden/temp skipping, offline-folder preservation, unique moved/renamed track relinking, `"Missing"` track badges, and confirmation-gated missing-track cleanup.
 
 ## [0.2.6] - 2026-11-30
 

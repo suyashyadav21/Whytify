@@ -14,6 +14,7 @@ mod rows;
 mod shortcuts;
 mod storage;
 mod user_css;
+pub(crate) mod watched;
 pub(crate) mod wipe;
 
 use dioxus::prelude::*;

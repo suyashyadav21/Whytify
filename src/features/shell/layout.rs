@@ -78,6 +78,15 @@ fn TopBar() -> Element {
 #[component]
 pub fn Shell() -> Element {
     use_shortcut_bridge();
+    use_effect(move || {
+        spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(
+                crate::backend::watched::STARTUP_SCAN_DELAY_SECS,
+            ))
+            .await;
+            crate::features::settings::watched::run_watched_scan_ui(true);
+        });
+    });
     let nav = navigator();
     use_shortcuts(move |action| {
         if action == Action::Palette {

@@ -56,6 +56,9 @@ pub struct Library {
     /// Merged duplicate map `(duplicate_id, kept_id)` so merged duplicates are never re-added.
     #[serde(default)]
     pub merged_into: Vec<(Id, Id)>,
+    /// Local track IDs whose files are currently missing from disk (never stored on `Track`).
+    #[serde(default)]
+    pub missing_local: Vec<Id>,
     /// Most recent search first, case-insensitively unique, capped at [`SEARCH_CAP`].
     pub recent_searches: Vec<String>,
     /// Persisted in [`LAST_QUEUE_FILE`]; still read from `library.json` of older versions.
@@ -461,6 +464,71 @@ impl Library {
             .collect();
         Library {
             history,
+            ..self.clone()
+        }
+    }
+
+    pub fn is_missing_local(&self, id: &str) -> bool {
+        self.missing_local.iter().any(|m| m == id)
+    }
+
+    pub fn set_missing_local(&self, missing: Vec<Id>) -> Library {
+        Library {
+            missing_local: missing,
+            ..self.clone()
+        }
+    }
+
+    /// Remove all tracks listed in `missing_local` from `local_files` and clear `missing_local`.
+    pub fn remove_missing_tracks(&self) -> Library {
+        let miss: std::collections::HashSet<&str> =
+            self.missing_local.iter().map(Id::as_str).collect();
+        Library {
+            local_files: self
+                .local_files
+                .iter()
+                .filter(|t| !miss.contains(t.id.as_str()))
+                .cloned()
+                .collect(),
+            missing_local: Vec::new(),
+            ..self.clone()
+        }
+    }
+
+    /// Relink a moved/renamed local file, preserving `old_id` across likes, playlists, and stats.
+    pub fn relink_local_track(&self, old_id: &str, fresh: &Track) -> Library {
+        let updated = Track {
+            id: old_id.into(),
+            ..fresh.clone()
+        };
+        let replace = |list: &[Track]| -> Vec<Track> {
+            list.iter()
+                .map(|t| {
+                    if t.id == old_id {
+                        updated.clone()
+                    } else {
+                        t.clone()
+                    }
+                })
+                .collect()
+        };
+        Library {
+            local_files: replace(&self.local_files),
+            liked: replace(&self.liked),
+            playlists: self
+                .playlists
+                .iter()
+                .map(|p| Playlist {
+                    tracks: replace(&p.tracks),
+                    ..p.clone()
+                })
+                .collect(),
+            missing_local: self
+                .missing_local
+                .iter()
+                .filter(|m| *m != old_id)
+                .cloned()
+                .collect(),
             ..self.clone()
         }
     }
