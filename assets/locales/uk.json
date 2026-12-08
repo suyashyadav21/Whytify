@@ -945,5 +945,10 @@
     "watched.remove_missing_confirm_body.other":  "Remove {n} missing tracks from your Whytify library? Files on disk are never deleted.",
     "watched.removed_missing_toast":  "Missing tracks removed from library",
     "watched.scan_done_toast":  "Scan complete: {new} added/relinked, {missing} missing",
-    "watched.missing_badge":  "Missing"
+    "watched.missing_badge":  "Missing",
+    "watched.missing_play_error":  "File is missing at its last known path.",
+    "watched.remove_folder_confirm_title":  "Remove watched folder?",
+    "watched.remove_folder_confirm_body":  "Stop watching \"{folder}\"? Its tracks stay in your library, and no files on disk will be deleted.",
+    "watched.remove_missing_counts_body":  "This removes {local} missing tracks from Local files. {playlists} playlist entries, your likes, and your listening stats are kept unless you check the option below. Files on disk are never deleted.",
+    "watched.also_remove_playlists":  "Also remove from playlists ({count} entries)"
 }

@@ -91,6 +91,8 @@ fn format_scan_time(ms: u64) -> String {
 pub fn WatchedFoldersCard() -> Element {
     let mut status = use_signal(api::watched_scan_status);
     let mut confirm_remove_missing = use_signal(|| false);
+    let mut also_remove_playlists = use_signal(|| false);
+    let mut confirm_remove_folder: Signal<Option<String>> = use_signal(|| None);
 
     use_effect(move || {
         spawn(async move {
@@ -105,7 +107,9 @@ pub fn WatchedFoldersCard() -> Element {
     });
 
     let folders = store::settings().get().watched_folders.clone();
-    let missing_count = store::library().get().missing_local.len();
+    let lib_snap = store::library().get();
+    let missing_count = lib_snap.missing_local.len();
+    let (local_missing_count, playlist_missing_count) = lib_snap.missing_counts();
     let st = status();
 
     let add_folder = move |_| {
@@ -210,17 +214,7 @@ pub fn WatchedFoldersCard() -> Element {
                                     }
                                     Button {
                                         variant: ButtonVariant::Ghost,
-                                        onclick: move |_| {
-                                            let key = normalize_path_key(std::path::Path::new(&remove_path));
-                                            let next: Vec<String> = store::settings()
-                                                .get()
-                                                .watched_folders
-                                                .iter()
-                                                .filter(|p| normalize_path_key(std::path::Path::new(p)) != key)
-                                                .cloned()
-                                                .collect();
-                                            let _ = store::settings().update(|s| s.apply(SettingsChange::WatchedFolders(next)));
-                                        },
+                                        onclick: move |_| confirm_remove_folder.set(Some(remove_path.clone())),
                                         {t("watched.remove")}
                                     }
                                 }
@@ -252,7 +246,10 @@ pub fn WatchedFoldersCard() -> Element {
                     help: Some(t("watched.missing_hint")),
                     Button {
                         variant: ButtonVariant::Danger,
-                        onclick: move |_| confirm_remove_missing.set(true),
+                        onclick: move |_| {
+                            also_remove_playlists.set(false);
+                            confirm_remove_missing.set(true);
+                        },
                         {t("watched.remove_missing")}
                     }
                 }
@@ -260,11 +257,53 @@ pub fn WatchedFoldersCard() -> Element {
         }
 
         Dialog {
+            open: confirm_remove_folder().is_some(),
+            on_close: move |_| confirm_remove_folder.set(None),
+            size: DialogSize::Sm,
+            title: t("watched.remove_folder_confirm_title"),
+            description: t_args(
+                "watched.remove_folder_confirm_body",
+                &[("folder", confirm_remove_folder().as_deref().unwrap_or(""))],
+            ),
+            footer: rsx! {
+                Button {
+                    variant: ButtonVariant::Ghost,
+                    onclick: move |_| confirm_remove_folder.set(None),
+                    {t("common.cancel")}
+                }
+                Button {
+                    variant: ButtonVariant::Danger,
+                    onclick: move |_| {
+                        if let Some(target) = confirm_remove_folder.take() {
+                            let key = normalize_path_key(std::path::Path::new(&target));
+                            let next: Vec<String> = store::settings()
+                                .get()
+                                .watched_folders
+                                .iter()
+                                .filter(|p| normalize_path_key(std::path::Path::new(p)) != key)
+                                .cloned()
+                                .collect();
+                            let _ = store::settings().update(|s| s.apply(SettingsChange::WatchedFolders(next)));
+                        }
+                    },
+                    {t("watched.remove")}
+                }
+            },
+            div {}
+        }
+
+        Dialog {
             open: confirm_remove_missing(),
             on_close: move |_| confirm_remove_missing.set(false),
             size: DialogSize::Sm,
             title: t("watched.remove_missing_confirm_title"),
-            description: t_count("watched.remove_missing_confirm_body", missing_count),
+            description: t_args(
+                "watched.remove_missing_counts_body",
+                &[
+                    ("local", &local_missing_count.to_string()),
+                    ("playlists", &playlist_missing_count.to_string()),
+                ],
+            ),
             footer: rsx! {
                 Button {
                     variant: ButtonVariant::Ghost,
@@ -274,14 +313,27 @@ pub fn WatchedFoldersCard() -> Element {
                 Button {
                     variant: ButtonVariant::Danger,
                     onclick: move |_| {
-                        update_library(|l| l.remove_missing_tracks());
+                        let also = also_remove_playlists();
+                        update_library(|l| l.remove_missing_tracks(also));
                         confirm_remove_missing.set(false);
                         toast_success(t("watched.removed_missing_toast"));
                     },
                     {t("watched.remove_missing")}
                 }
             },
-            div {}
+            label { class: "mt-2 flex cursor-pointer items-center gap-2 text-sm text-fg",
+                input {
+                    r#type: "checkbox",
+                    checked: also_remove_playlists(),
+                    onchange: move |e| also_remove_playlists.set(e.checked()),
+                }
+                span {
+                    {t_args(
+                        "watched.also_remove_playlists",
+                        &[("count", &playlist_missing_count.to_string())],
+                    )}
+                }
+            }
         }
     }
 }

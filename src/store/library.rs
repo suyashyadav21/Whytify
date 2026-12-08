@@ -479,10 +479,45 @@ impl Library {
         }
     }
 
-    /// Remove all tracks listed in `missing_local` from `local_files` and clear `missing_local`.
-    pub fn remove_missing_tracks(&self) -> Library {
+    /// Count how many missing tracks exist in `local_files` and across `playlists` entries.
+    pub fn missing_counts(&self) -> (usize, usize) {
         let miss: std::collections::HashSet<&str> =
             self.missing_local.iter().map(Id::as_str).collect();
+        let local = self
+            .local_files
+            .iter()
+            .filter(|t| miss.contains(t.id.as_str()))
+            .count();
+        let playlist_entries = self
+            .playlists
+            .iter()
+            .flat_map(|p| p.tracks.iter())
+            .filter(|t| miss.contains(t.id.as_str()))
+            .count();
+        (local, playlist_entries)
+    }
+
+    /// Remove tracks listed in `missing_local` from `local_files` (and optionally from `playlists`),
+    /// always preserving `liked` and `track_stats`, and clear `missing_local`.
+    pub fn remove_missing_tracks(&self, also_playlists: bool) -> Library {
+        let miss: std::collections::HashSet<&str> =
+            self.missing_local.iter().map(Id::as_str).collect();
+        let playlists = if also_playlists {
+            self.playlists
+                .iter()
+                .map(|p| Playlist {
+                    tracks: p
+                        .tracks
+                        .iter()
+                        .filter(|t| !miss.contains(t.id.as_str()))
+                        .cloned()
+                        .collect(),
+                    ..p.clone()
+                })
+                .collect()
+        } else {
+            self.playlists.clone()
+        };
         Library {
             local_files: self
                 .local_files
@@ -490,6 +525,7 @@ impl Library {
                 .filter(|t| !miss.contains(t.id.as_str()))
                 .cloned()
                 .collect(),
+            playlists,
             missing_local: Vec::new(),
             ..self.clone()
         }

@@ -9,6 +9,8 @@ use std::time::UNIX_EPOCH;
 
 use lofty::probe::Probe;
 
+use serde::{Deserialize, Serialize};
+
 use super::fallback::normalize_text;
 use super::local_tags;
 use super::media::LOCAL_EXTENSIONS;
@@ -40,7 +42,7 @@ pub struct ScanStatus {
     pub cancelled: bool,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct FileStamp {
     pub size: u64,
     pub mtime_ms: u64,
@@ -65,6 +67,7 @@ pub struct RelinkedTrack {
 pub struct ScanPlan {
     pub offline_folders: Vec<String>,
     pub scanned_files: usize,
+    pub tag_reads: usize,
     pub warnings: usize,
     pub cancelled: bool,
     pub new_files: Vec<(DiscoveredFile, Track)>,
@@ -72,6 +75,26 @@ pub struct ScanPlan {
     pub relinked: Vec<RelinkedTrack>,
     pub missing_ids: Vec<Id>,
     pub new_stamps: HashMap<String, FileStamp>,
+}
+
+const STAMPS_FILE: &str = "watched-stamps.json";
+
+fn load_stamps(data_dir: &Path) -> HashMap<String, FileStamp> {
+    let path = data_dir.join(STAMPS_FILE);
+    std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn save_stamps(data_dir: &Path, stamps: &HashMap<String, FileStamp>) {
+    let path = data_dir.join(STAMPS_FILE);
+    if let Ok(bytes) = serde_json::to_vec(stamps) {
+        let tmp = data_dir.join(format!("{STAMPS_FILE}.tmp"));
+        if std::fs::write(&tmp, bytes).is_ok() {
+            let _ = std::fs::rename(&tmp, &path);
+        }
+    }
 }
 
 /// Normalize a path for deduplication and comparison (handles Windows case-insensitivity, `/` vs `\`,
@@ -350,6 +373,7 @@ pub fn scan_folders_blocking(
                 .get(&file.norm_key)
                 .is_none_or(|s| s.size != file.size || s.mtime_ms != file.mtime_ms);
             if stamp_changed || !local_by_id.contains_key(existing_id.as_str()) {
+                plan.tag_reads += 1;
                 match try_read_audio(&file.path, covers_dir) {
                     Ok((meta, _)) => {
                         plan.updated_tracks.push(local_tags::to_track(
@@ -364,6 +388,7 @@ pub fn scan_folders_blocking(
             continue;
         }
 
+        plan.tag_reads += 1;
         match try_read_audio(&file.path, covers_dir) {
             Ok((meta, _)) => {
                 let temp_track = local_tags::to_track("local-pending", &file.path, meta);
@@ -464,12 +489,16 @@ pub fn start_scan_async(
     cancel_flag().store(false, Ordering::SeqCst);
     let cancel = cancel_flag().clone();
     let registered = media.local_paths_snapshot();
-    let prev_stamps = stamps_lock()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone();
+    let prev_stamps = {
+        let mut guard = stamps_lock().lock().unwrap_or_else(|e| e.into_inner());
+        if guard.is_empty() {
+            *guard = load_stamps(&data_dir);
+        }
+        guard.clone()
+    };
     let covers = media.covers_dir();
 
+    let stamps_dir = data_dir.clone();
     tokio::spawn(async move {
         let plan = tokio::task::spawn_blocking(move || {
             scan_folders_blocking(
@@ -496,6 +525,7 @@ pub fn start_scan_async(
             if let Ok(mut map) = stamps_lock().lock() {
                 *map = plan.new_stamps.clone();
             }
+            save_stamps(&stamps_dir, &plan.new_stamps);
             if !plan.relinked.is_empty() {
                 let updates: Vec<(String, PathBuf)> = plan
                     .relinked
@@ -771,6 +801,213 @@ mod tests {
             disc.is_empty(),
             "too_deep.wav past depth 12 must be skipped"
         );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn rescan_of_unchanged_files_skips_tag_reads() {
+        let base = std::env::temp_dir().join(format!("wt-stamps-{}", uuid::Uuid::new_v4()));
+        let data_dir = base.join("data");
+        let covers = data_dir.join("covers");
+        let music = base.join("music");
+        std::fs::create_dir_all(&covers).unwrap();
+        std::fs::create_dir_all(&music).unwrap();
+
+        let mut reg = HashMap::new();
+        let mut local_files = Vec::new();
+        for i in 0..50usize {
+            let p = music.join(format!("track_{i:02}.wav"));
+            write_wav(&p, &format!("Track {i}"));
+        }
+
+        let cancel = AtomicBool::new(false);
+        let plan1 = scan_folders_blocking(
+            std::slice::from_ref(&music),
+            &data_dir,
+            &covers,
+            &reg,
+            &HashMap::new(),
+            &Library::default(),
+            &cancel,
+            |_, _, _| {},
+        );
+        assert_eq!(plan1.scanned_files, 50);
+        assert_eq!(plan1.tag_reads, 50);
+
+        for (idx, (df, tr)) in plan1.new_files.iter().enumerate() {
+            let id = format!("local-{idx}");
+            reg.insert(id.clone(), df.path.clone());
+            local_files.push(Track {
+                id: id.into(),
+                ..tr.clone()
+            });
+        }
+        let lib = Library {
+            local_files,
+            ..Default::default()
+        };
+
+        // Persist and reload stamps to verify round-trip across restarts too.
+        save_stamps(&data_dir, &plan1.new_stamps);
+        let reloaded = load_stamps(&data_dir);
+        let plan2 = scan_folders_blocking(
+            std::slice::from_ref(&music),
+            &data_dir,
+            &covers,
+            &reg,
+            &reloaded,
+            &lib,
+            &cancel,
+            |_, _, _| {},
+        );
+        assert_eq!(plan2.scanned_files, 50);
+        assert_eq!(
+            plan2.tag_reads, 0,
+            "unchanged files must not re-read audio tags"
+        );
+        assert!(plan2.new_files.is_empty());
+        assert!(plan2.updated_tracks.is_empty());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn changed_tags_at_same_path_updates_existing_track_without_duplicate_or_missing() {
+        let base = std::env::temp_dir().join(format!("wt-update-{}", uuid::Uuid::new_v4()));
+        let data_dir = base.join("data");
+        let covers = data_dir.join("covers");
+        let music = base.join("music");
+        std::fs::create_dir_all(&covers).unwrap();
+        std::fs::create_dir_all(&music).unwrap();
+
+        let p = music.join("song.wav");
+        write_wav(&p, "initial");
+        let cancel = AtomicBool::new(false);
+        let plan1 = scan_folders_blocking(
+            std::slice::from_ref(&music),
+            &data_dir,
+            &covers,
+            &HashMap::new(),
+            &HashMap::new(),
+            &Library::default(),
+            &cancel,
+            |_, _, _| {},
+        );
+        assert_eq!(plan1.new_files.len(), 1);
+        let mut reg = HashMap::new();
+        reg.insert("local-existing".into(), p.clone());
+        let orig = Track {
+            id: "local-existing".into(),
+            title: "Old Title".into(),
+            ..plan1.new_files[0].1.clone()
+        };
+        let lib = Library {
+            local_files: vec![orig.clone()],
+            liked: vec![orig.clone()],
+            ..Default::default()
+        };
+
+        // Modify the file size & mtime at the same path (simulating tag editor save).
+        let mut bytes = std::fs::read(&p).unwrap();
+        bytes.extend_from_slice(&[0u8; 32]);
+        std::fs::write(&p, bytes).unwrap();
+
+        let plan2 = scan_folders_blocking(
+            std::slice::from_ref(&music),
+            &data_dir,
+            &covers,
+            &reg,
+            &plan1.new_stamps,
+            &lib,
+            &cancel,
+            |_, _, _| {},
+        );
+        assert!(plan2.new_files.is_empty(), "must not create a duplicate");
+        assert!(plan2.missing_ids.is_empty(), "must not mark missing");
+        assert_eq!(plan2.updated_tracks.len(), 1);
+        assert_eq!(plan2.updated_tracks[0].id.as_str(), "local-existing");
+        assert_eq!(plan2.tag_reads, 1);
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn merged_into_tracks_are_not_readded_or_marked_missing() {
+        let base = std::env::temp_dir().join(format!("wt-merged-{}", uuid::Uuid::new_v4()));
+        let data_dir = base.join("data");
+        let covers = data_dir.join("covers");
+        let music = base.join("music");
+        std::fs::create_dir_all(&covers).unwrap();
+        std::fs::create_dir_all(&music).unwrap();
+
+        let dup_path = music.join("dup.wav");
+        write_wav(&dup_path, "dup");
+        let mut reg = HashMap::new();
+        reg.insert("local-dup".into(), dup_path.clone());
+        reg.insert("local-dup-missing".into(), music.join("gone_dup.wav"));
+
+        let lib = Library {
+            merged_into: vec![
+                ("local-dup".into(), "local-kept".into()),
+                ("local-dup-missing".into(), "local-kept".into()),
+            ],
+            ..Default::default()
+        };
+        let cancel = AtomicBool::new(false);
+        let plan = scan_folders_blocking(
+            std::slice::from_ref(&music),
+            &data_dir,
+            &covers,
+            &reg,
+            &HashMap::new(),
+            &lib,
+            &cancel,
+            |_, _, _| {},
+        );
+        assert!(plan.new_files.is_empty());
+        assert!(plan.updated_tracks.is_empty());
+        assert!(plan.missing_ids.is_empty());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn symlink_is_skipped_when_supported() {
+        let base = std::env::temp_dir().join(format!("wt-sym-{}", uuid::Uuid::new_v4()));
+        let data_dir = base.join("data");
+        let covers = data_dir.join("covers");
+        let music = base.join("music");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&covers).unwrap();
+        std::fs::create_dir_all(&music).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+
+        let target = outside.join("linked.wav");
+        write_wav(&target, "linked");
+        let link = music.join("linked.wav");
+
+        #[cfg(windows)]
+        let created = std::os::windows::fs::symlink_file(&target, &link).is_ok();
+        #[cfg(not(windows))]
+        let created = std::os::unix::fs::symlink(&target, &link).is_ok();
+
+        if created {
+            let cancel = AtomicBool::new(false);
+            let plan = scan_folders_blocking(
+                std::slice::from_ref(&music),
+                &data_dir,
+                &covers,
+                &HashMap::new(),
+                &HashMap::new(),
+                &Library::default(),
+                &cancel,
+                |_, _, _| {},
+            );
+            assert!(
+                plan.new_files.is_empty(),
+                "symlinked audio file must be skipped"
+            );
+        }
         let _ = std::fs::remove_dir_all(&base);
     }
 }

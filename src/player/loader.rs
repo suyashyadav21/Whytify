@@ -36,6 +36,11 @@ pub(super) fn start_current(start_secs: f64, autoplay: bool) {
 }
 
 async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fresh: bool) {
+    if track.is_local() && store::library().get().is_missing_local(track.id.as_str()) {
+        with_core(|c| c.retried = true);
+        on_failure(generation, &track, start, t("watched.missing_play_error"));
+        return;
+    }
     if let Some((ident, file)) = &track.ia_source {
         crate::backend::providers::archive::register_source(&track.id, ident, file);
     }
@@ -79,7 +84,12 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
             }
             prefetch_next();
         }
-        Err(e) => on_failure(generation, &track, start, e.user_message()),
+        Err(e) => {
+            if track.is_local() {
+                with_core(|c| c.retried = true);
+            }
+            on_failure(generation, &track, start, e.user_message());
+        }
     }
 }
 
