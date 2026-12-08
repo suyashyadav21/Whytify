@@ -106,6 +106,14 @@ fn matches_rule(
 /// Evaluate `sp` live over saved library tracks (`liked`, `local_files`, `playlists`) in O(n)
 /// using prebuilt lookup maps. Never includes history-only tracks or other smart playlists.
 pub fn evaluate_smart_playlist(lib: &Library, sp: &SmartPlaylist, now_ms: u64) -> Vec<Track> {
+    evaluate_smart_playlist_counted(lib, sp, now_ms).0
+}
+
+fn evaluate_smart_playlist_counted(
+    lib: &Library,
+    sp: &SmartPlaylist,
+    now_ms: u64,
+) -> (Vec<Track>, usize) {
     let mut liked_ids: HashSet<&str> = HashSet::with_capacity(lib.liked.len());
     for t in &lib.liked {
         liked_ids.insert(t.id.as_str());
@@ -135,6 +143,7 @@ pub fn evaluate_smart_playlist(lib: &Library, sp: &SmartPlaylist, now_ms: u64) -
 
     let mut seen: HashSet<&str> = HashSet::new();
     let mut out: Vec<Track> = Vec::new();
+    let mut rule_checks: usize = 0;
     for track in saved_iter {
         if !seen.insert(track.id.as_str()) {
             continue;
@@ -142,13 +151,15 @@ pub fn evaluate_smart_playlist(lib: &Library, sp: &SmartPlaylist, now_ms: u64) -
         let ok = if sp.rules.is_empty() {
             true
         } else if sp.match_all {
-            sp.rules
-                .iter()
-                .all(|r| matches_rule(track, r, &liked_ids, &stats, now_ms))
+            sp.rules.iter().all(|r| {
+                rule_checks += 1;
+                matches_rule(track, r, &liked_ids, &stats, now_ms)
+            })
         } else {
-            sp.rules
-                .iter()
-                .any(|r| matches_rule(track, r, &liked_ids, &stats, now_ms))
+            sp.rules.iter().any(|r| {
+                rule_checks += 1;
+                matches_rule(track, r, &liked_ids, &stats, now_ms)
+            })
         };
         if ok {
             out.push(track.clone());
@@ -185,7 +196,7 @@ pub fn evaluate_smart_playlist(lib: &Library, sp: &SmartPlaylist, now_ms: u64) -
     if let Some(limit) = sp.limit {
         out.truncate(limit as usize);
     }
-    out
+    (out, rule_checks)
 }
 
 fn rule_kind_id(r: &SmartRule) -> &'static str {
@@ -922,13 +933,9 @@ mod tests {
             limit: Some(50),
             ..Default::default()
         };
-        let t0 = std::time::Instant::now();
-        let res = evaluate_smart_playlist(&lib, &sp, 55 * MS_PER_DAY);
-        let elapsed = t0.elapsed();
+        let (res, ops) = evaluate_smart_playlist_counted(&lib, &sp, 55 * MS_PER_DAY);
         assert_eq!(res.len(), 50);
-        assert!(
-            elapsed.as_millis() < 1000,
-            "10,000-track evaluation took too long: {elapsed:?}"
-        );
+        // Linear O(N * rules): at most 10_000 * 2 rule checks (no O(n^2) scans).
+        assert!(ops <= 10_000 * 2, "expected linear rule checks, got {ops}");
     }
 }

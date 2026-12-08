@@ -56,27 +56,94 @@ pub fn position_tick() {
     }
 }
 
-/// A Next press this early in a song counts as a skip for the recommendations.
+/// A Next press this early in a song counts as a skip (if not already recorded as a play).
 pub const SKIP_WITHIN_SECS: f64 = 12.0;
+/// Real listening seconds required before a play is recorded (or half the track for short tracks).
+pub const PLAY_THRESHOLD_SECS: f64 = 30.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PlayTracker {
+    pub listen_secs: f64,
+    pub last_pos: Option<f64>,
+    pub playing: bool,
+    pub recorded_play: bool,
+    pub recorded_skip: bool,
+}
+
+impl PlayTracker {
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn set_playing(&mut self, playing: bool) {
+        self.playing = playing;
+        if !playing {
+            self.last_pos = None;
+        }
+    }
+
+    pub fn on_seek(&mut self, new_pos: f64) {
+        self.last_pos = self.playing.then_some(new_pos);
+    }
+
+    pub fn threshold_secs(duration_secs: f64) -> f64 {
+        if duration_secs > 0.0 && duration_secs.is_finite() {
+            (duration_secs * 0.5).min(PLAY_THRESHOLD_SECS)
+        } else {
+            PLAY_THRESHOLD_SECS
+        }
+    }
+
+    /// Accumulate continuous playback ticks; returns `true` once when the play threshold is crossed.
+    pub fn on_tick(&mut self, pos: f64, duration_secs: f64) -> bool {
+        if !self.playing || self.recorded_play || self.recorded_skip || !pos.is_finite() {
+            return false;
+        }
+        if let Some(prev) = self.last_pos {
+            let delta = pos - prev;
+            if delta > 0.0 && delta <= 2.0 {
+                self.listen_secs += delta;
+            }
+        }
+        self.last_pos = Some(pos);
+        if self.listen_secs >= Self::threshold_secs(duration_secs) {
+            self.recorded_play = true;
+            return true;
+        }
+        false
+    }
+
+    /// Returns `true` if pressing Next at `position` should be recorded as a skip.
+    /// Never records a skip if a play was already recorded for this listen.
+    pub fn try_record_skip(&mut self, position: f64) -> bool {
+        if position >= SKIP_WITHIN_SECS || self.recorded_play || self.recorded_skip {
+            return false;
+        }
+        self.recorded_skip = true;
+        true
+    }
+}
+
+pub fn set_playing(playing: bool) {
+    with_core(|c| c.play_tracker.set_playing(playing));
+}
+
+pub fn on_play_tick(pos: f64, duration_secs: f64) {
+    if with_core(|c| c.play_tracker.on_tick(pos, duration_secs)) {
+        if let Some(track) = controller::current_track() {
+            let now = library::now_ms();
+            update_library(|lib| lib.record_play(&track, now));
+        }
+    }
+}
 
 /// Called when the user presses Next at `position` seconds.
 pub fn record_skip_if_early(position: f64) {
-    if position >= SKIP_WITHIN_SECS || !with_core(|c| c.recorded) {
+    if !with_core(|c| c.play_tracker.try_record_skip(position)) {
         return;
     }
     if let Some(track) = controller::current_track() {
         update_library(|lib| lib.record_skip(&track.id));
-    }
-}
-
-/// Put the song into the play history the first time it actually starts.
-pub fn record_play_once() {
-    if with_core(|c| std::mem::replace(&mut c.recorded, true)) {
-        return;
-    }
-    if let Some(track) = controller::current_track() {
-        let now = library::now_ms();
-        update_library(|lib| lib.record_play(&track, now));
     }
 }
 
@@ -101,4 +168,64 @@ pub fn restore() {
     with_core(|c| c.resume_secs = secs);
     *POSITION.write() = secs;
     *DURATION.write() = duration;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normal_track_records_play_after_30s_not_on_seek() {
+        let mut pt = PlayTracker::default();
+        pt.set_playing(true);
+        // Simulate 10s of normal 1s ticks.
+        for s in 0..=10 {
+            assert!(!pt.on_tick(f64::from(s), 180.0));
+        }
+        // Seeking forward to 100s must NOT count as 90s of listening.
+        pt.on_seek(100.0);
+        assert!(!pt.on_tick(100.0, 180.0));
+        assert!((pt.listen_secs - 10.0).abs() < 1e-6);
+        // 19 more seconds -> 29s total: still false.
+        for s in 101..=119 {
+            assert!(!pt.on_tick(f64::from(s), 180.0));
+        }
+        // 30th second crosses threshold once.
+        assert!(pt.on_tick(120.0, 180.0));
+        assert!(!pt.on_tick(121.0, 180.0));
+        // Cannot also record a skip even if position were < 12s.
+        assert!(!pt.try_record_skip(5.0));
+    }
+
+    #[test]
+    fn short_track_records_play_at_half_duration_and_pause_does_not_count() {
+        let mut pt = PlayTracker::default();
+        pt.set_playing(true);
+        for s in 0..=9 {
+            assert!(!pt.on_tick(f64::from(s), 20.0));
+        }
+        // Pause around threshold: ticks while paused are ignored and resume needs remaining 1s.
+        pt.set_playing(false);
+        assert!(!pt.on_tick(15.0, 20.0));
+        pt.set_playing(true);
+        assert!(!pt.on_tick(9.0, 20.0));
+        // 10th second = half of 20s -> play recorded!
+        assert!(pt.on_tick(10.0, 20.0));
+        // Even though pos=10s < SKIP_WITHIN_SECS (12s), skip must NOT be recorded too.
+        assert!(!pt.try_record_skip(10.0));
+    }
+
+    #[test]
+    fn early_skip_records_skip_and_blocks_subsequent_play() {
+        let mut pt = PlayTracker::default();
+        pt.set_playing(true);
+        for s in 0..=5 {
+            assert!(!pt.on_tick(f64::from(s), 180.0));
+        }
+        assert!(pt.try_record_skip(5.0));
+        assert!(!pt.try_record_skip(6.0));
+        for s in 6..=40 {
+            assert!(!pt.on_tick(f64::from(s), 180.0));
+        }
+    }
 }

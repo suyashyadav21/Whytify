@@ -77,6 +77,8 @@ fn on_time(pos: f64, dur: Option<f64>) {
             *DURATION.write() = d;
         }
     }
+    let effective_dur = dur.unwrap_or_else(|| *DURATION.peek());
+    session::on_play_tick(pos, effective_dur);
     session::position_tick();
     super::effects::refresh_overlay(pos);
 }
@@ -86,19 +88,26 @@ fn on_state(state: AudioState) {
     match state {
         AudioState::Playing => {
             set_status(Status::Playing);
-            session::record_play_once();
+            session::set_playing(true);
             with_core(|c| {
                 c.fail_streak = 0;
                 c.retried = false;
             });
         }
-        AudioState::Buffering if active => set_status(Status::Buffering),
+        AudioState::Buffering if active => {
+            session::set_playing(false);
+            set_status(Status::Buffering);
+        }
         AudioState::Paused if active => {
+            session::set_playing(false);
             set_status(Status::Paused);
             session::persist_now();
         }
         AudioState::Ended if super::sleep::stop_at_track_end() => pause(),
-        AudioState::Ended => advance(true),
+        AudioState::Ended => {
+            session::set_playing(false);
+            advance(true);
+        }
         _ => {}
     }
 }

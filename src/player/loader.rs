@@ -24,7 +24,7 @@ pub(super) fn start_current(start_secs: f64, autoplay: bool) {
         c.generation += 1;
         c.loaded = false;
         c.retried = false;
-        c.recorded = false;
+        c.play_tracker.reset();
         c.resume_secs = 0.0;
         c.ended = false;
         c.generation
