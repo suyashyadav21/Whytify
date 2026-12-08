@@ -27,6 +27,7 @@ pub mod share;
 pub mod soundcloud;
 pub mod spotify_account;
 pub mod spotify_auth;
+pub mod tag_editor;
 pub mod translate;
 pub mod watched;
 pub mod ytdlp;

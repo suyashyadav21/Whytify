@@ -14,6 +14,7 @@ pub mod playlist_dialog;
 pub mod row;
 pub mod sort;
 pub mod state;
+pub mod tag_dialog;
 pub mod window;
 
 pub use list::TrackList;

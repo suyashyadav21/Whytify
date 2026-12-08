@@ -43,6 +43,11 @@ pub fn TrackMenuItems(
     let (t_next, t_last, t_add) = (track.clone(), track.clone(), track.clone());
     let t_like = track.clone();
     let t_dl = track.clone();
+    let t_edit = (track.is_local()
+        && !crate::store::library()
+            .get()
+            .is_missing_local(track.id.as_str()))
+    .then(|| track.clone());
     let t_share = (!track.is_local()).then(|| track.clone());
     let dl_state = if downloads::downloadable(&track) {
         Some(downloads::state(&track.id))
@@ -94,6 +99,13 @@ pub fn TrackMenuItems(
                 icon: "share-2",
                 label: t("share.action"),
                 onselect: move |_| crate::features::share::share_track(&t_share),
+            }
+        }
+        if let Some(t_edit) = t_edit {
+            MenuItem {
+                icon: "disc-3",
+                label: t("tag_editor.menu_action"),
+                onselect: move |_| super::tag_dialog::open_tag_editor(t_edit.clone()),
             }
         }
         match dl_state {

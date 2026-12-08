@@ -282,6 +282,11 @@ pub fn resume() {
     }
 }
 
+/// Stop playback and release the current media element source.
+pub fn stop_playback() {
+    stop_engine();
+}
+
 // ---- navigation --------------------------------------------------------------------------
 
 /// Next song (the user pressed Next, or the song ended by itself when `auto`).

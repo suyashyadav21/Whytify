@@ -366,6 +366,9 @@ pub struct Settings {
     /// Watched local music folders (default empty).
     #[serde(default)]
     pub watched_folders: Vec<String>,
+    /// Back up local audio files into the data dir before overwriting tags (default on).
+    #[serde(default = "yes", deserialize_with = "lenient_true")]
+    pub tag_editor_backup: bool,
     /// Show the current song as "Listening to" in Discord (opt-in; talks only to local Discord).
     #[serde(deserialize_with = "lenient")]
     pub discord_enabled: bool,
@@ -433,6 +436,7 @@ impl Default for Settings {
             fx_rg_mode: ReplayGainMode::Off,
             fx_rg_preamp_db: 0,
             watched_folders: Vec::new(),
+            tag_editor_backup: yes(),
             discord_enabled: false,
             discord_app_id: String::new(),
             provider_audius: false,
@@ -479,6 +483,7 @@ pub enum SettingsChange {
     FxRgMode(ReplayGainMode),
     FxRgPreampDb(i8),
     WatchedFolders(Vec<String>),
+    TagEditorBackup(bool),
     DiscordEnabled(bool),
     DiscordAppId(String),
     ProviderAudius(bool),
@@ -531,6 +536,7 @@ impl Settings {
                 next.fx_rg_preamp_db = v.clamp(-EQ_MAX_DB, EQ_MAX_DB);
             }
             SettingsChange::WatchedFolders(v) => next.watched_folders = v,
+            SettingsChange::TagEditorBackup(v) => next.tag_editor_backup = v,
             SettingsChange::DiscordEnabled(v) => next.discord_enabled = v,
             SettingsChange::DiscordAppId(v) => {
                 next.discord_app_id = v.trim().chars().take(64).collect();
@@ -617,7 +623,7 @@ fn sanitize_peq_presets(presets: Vec<PeqPreset>) -> Vec<PeqPreset> {
 
 impl Versioned for Settings {
     const FILE: &'static str = "settings.json";
-    const VERSION: u32 = 8;
+    const VERSION: u32 = 9;
 
     /// v0 files used `lang` (a code), `dark` (bool) and `cache_mb`.
     /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo`;
@@ -670,6 +676,9 @@ impl Versioned for Settings {
         if from <= 7 {
             o.entry("watched_folders")
                 .or_insert(Value::Array(Vec::new()));
+        }
+        if from <= 8 {
+            o.entry("tag_editor_backup").or_insert(Value::Bool(true));
         }
         doc
     }
@@ -1042,6 +1051,19 @@ mod tests {
         let s = Store::<Settings>::open(&d).get();
         assert!(s.watched_folders.is_empty());
         assert_eq!(s.fx_rg_mode, ReplayGainMode::Track);
+    }
+
+    #[test]
+    fn v8_settings_migrates_to_v9_with_tag_editor_backup_on() {
+        let d = dir();
+        std::fs::write(
+            d.join("settings.json"),
+            br#"{"version":8,"watched_folders":["C:\\Music"]}"#,
+        )
+        .unwrap();
+        let s = Store::<Settings>::open(&d).get();
+        assert!(s.tag_editor_backup);
+        assert_eq!(s.watched_folders, vec!["C:\\Music"]);
     }
 }
 

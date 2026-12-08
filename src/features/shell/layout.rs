@@ -127,6 +127,7 @@ pub fn Shell() -> Element {
             crate::features::share::ShareDialog {}
             crate::features::share::LinkInbox {}
             crate::features::listen::ListenDialog {}
+            crate::features::tracks::tag_dialog::TagEditorDialog {}
             super::window::TrayHost {}
             super::palette::CommandPalette {}
         }

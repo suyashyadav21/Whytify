@@ -121,6 +121,30 @@ impl LoudnessCache {
         }
     }
 
+    /// Remove any cached measurement for `path` and persist the cache.
+    pub fn invalidate(&self, path: &Path) {
+        let key = cache_key(path);
+        let snapshot = {
+            let mut map = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+            if map.remove(&key).is_none() {
+                return;
+            }
+            serde_json::to_vec(&*map).ok()
+        };
+        if let Some(bytes) = snapshot {
+            let tmp = self
+                .file
+                .with_extension(format!("json.{}.tmp", uuid::Uuid::new_v4()));
+            if std::fs::write(&tmp, bytes).is_ok() {
+                if std::fs::rename(&tmp, &self.file).is_err() {
+                    let _ = std::fs::remove_file(&tmp);
+                }
+            } else {
+                let _ = std::fs::remove_file(&tmp);
+            }
+        }
+    }
+
     /// Measure `path` at low priority (one file at a time) if not already cached.
     pub async fn measure_if_needed(&self, path: PathBuf) -> Option<(f64, f64)> {
         if let Some(hit) = self.get(&path) {

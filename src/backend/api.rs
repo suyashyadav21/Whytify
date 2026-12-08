@@ -546,6 +546,52 @@ pub fn start_watched_scan(
     super::watched::start_scan_async(media, dir, folders, lib, on_done)
 }
 
+/// Read editable tag fields for a registered local track.
+pub async fn read_local_tags(
+    track_id: &str,
+) -> Result<super::tag_editor::EditableTags, super::tag_editor::TagEditorError> {
+    let b = backend_ref()
+        .map_err(|_| super::tag_editor::TagEditorError::Io("Backend not ready".into()))?;
+    let path = b
+        .media
+        .local_path(track_id)
+        .ok_or_else(|| super::tag_editor::TagEditorError::Io("Track path not found".into()))?;
+    let _guard = b.rt.enter();
+    tokio::task::spawn_blocking(move || super::tag_editor::read_editable_tags(&path))
+        .await
+        .map_err(|e| super::tag_editor::TagEditorError::Io(e.to_string()))?
+}
+
+/// Safely save edited tags for a registered local track, invalidating loudness cache and updating
+/// the watched-folder stamp.
+pub async fn save_local_tags(
+    track_id: &str,
+    input: super::tag_editor::TagEditInput,
+    make_backup: bool,
+) -> Result<Track, super::tag_editor::TagEditorError> {
+    let b = backend_ref()
+        .map_err(|_| super::tag_editor::TagEditorError::Io("Backend not ready".into()))?;
+    let path = b
+        .media
+        .local_path(track_id)
+        .ok_or_else(|| super::tag_editor::TagEditorError::Io("Track path not found".into()))?;
+    let dir = data_dir();
+    let covers = b.media.covers_dir();
+    let tid = track_id.to_owned();
+    let loudness = b.loudness.clone();
+    let _guard = b.rt.enter();
+    let (mut track, _) = tokio::task::spawn_blocking(move || {
+        let res = super::tag_editor::save_tags_blocking(&path, &input, &dir, &covers, make_backup)?;
+        loudness.invalidate(&path);
+        super::watched::update_stamp_for_path(&dir, &path);
+        Ok(res)
+    })
+    .await
+    .map_err(|e| super::tag_editor::TagEditorError::Io(e.to_string()))??;
+    track.id = tid.into();
+    Ok(track)
+}
+
 /// Read ReplayGain tags or cached loudness for a local track; optionally schedules background
 /// measurement if not yet cached (never blocks playback or changes gain mid-track).
 pub async fn local_loudness(

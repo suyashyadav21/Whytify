@@ -97,6 +97,22 @@ fn save_stamps(data_dir: &Path, stamps: &HashMap<String, FileStamp>) {
     }
 }
 
+/// Update the cached file fingerprint for a single file (e.g. after saving tags).
+pub fn update_stamp_for_path(data_dir: &Path, path: &Path) {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return;
+    };
+    let st = stamp_from_meta(&meta);
+    let key = normalize_path_key(path);
+    if let Ok(mut guard) = stamps_lock().lock() {
+        if guard.is_empty() {
+            *guard = load_stamps(data_dir);
+        }
+        guard.insert(key, st);
+        save_stamps(data_dir, &guard);
+    }
+}
+
 /// Normalize a path for deduplication and comparison (handles Windows case-insensitivity, `/` vs `\`,
 /// and `\\?\` verbatim prefixes).
 pub fn normalize_path_key(path: &Path) -> String {

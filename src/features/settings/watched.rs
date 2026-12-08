@@ -13,7 +13,7 @@ use crate::features::tracks::state::update_library;
 use crate::i18n::{t, t_args, t_count};
 use crate::model::Track;
 use crate::store::{self, Library, SettingsChange};
-use crate::ui::{toast_success, Button, ButtonVariant, Dialog, DialogSize, Spinner};
+use crate::ui::{toast_success, Button, ButtonVariant, Dialog, DialogSize, Spinner, Switch};
 
 /// Apply a finished watched-folder scan plan to a `Library` snapshot.
 pub(crate) fn apply_scan_plan(lib: &Library, plan: &ScanPlan) -> Library {
@@ -252,6 +252,17 @@ pub fn WatchedFoldersCard() -> Element {
                         },
                         {t("watched.remove_missing")}
                     }
+                }
+            }
+            Row {
+                label: t("tag_editor.backup_setting_label"),
+                help: Some(t("tag_editor.backup_setting_help")),
+                Switch {
+                    checked: store::settings().get().tag_editor_backup,
+                    on_change: move |v| {
+                        let _ = store::settings()
+                            .update(|s| s.apply(SettingsChange::TagEditorBackup(v)));
+                    },
                 }
             }
         }
