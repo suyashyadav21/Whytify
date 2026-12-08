@@ -61,6 +61,18 @@ pub fn is_pre_merge_backup(name: &str) -> bool {
     name.starts_with("library-pre-merge-") && name.ends_with(".json")
 }
 
+/// `<stem>_<timestamp>.(mp3|m4a|flac)`: tag-editor audio backup.
+pub fn is_tag_backup(name: &str) -> bool {
+    let Some((stem, ext)) = name.rsplit_once('.') else {
+        return false;
+    };
+    if !matches!(ext.to_ascii_lowercase().as_str(), "mp3" | "m4a" | "flac") {
+        return false;
+    }
+    stem.rsplit_once('_')
+        .is_some_and(|(_, ts)| !ts.is_empty() && ts.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// `yt-dlp.exe`, `yt-dlp.exe.part`, `new-yt-dlp.exe`, ...
 pub fn is_helper_file(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
@@ -101,6 +113,11 @@ pub fn wipe_own_data(dir: &Path) -> Result<WipeReport, Refusal> {
         &mut report,
     );
     delete_matching(&dir.join("backups"), is_pre_merge_backup, &mut report);
+    delete_matching(
+        &dir.join(crate::backend::watched::TAG_BACKUP_DIR),
+        is_tag_backup,
+        &mut report,
+    );
     // Only folders that are now empty; anything else in them is not ours.
     for sub in [
         "cache",
@@ -108,6 +125,7 @@ pub fn wipe_own_data(dir: &Path) -> Result<WipeReport, Refusal> {
         "covers",
         "bin",
         "backups",
+        crate::backend::watched::TAG_BACKUP_DIR,
         crate::backend::lyrics_cache::DIR,
     ] {
         let _ = std::fs::remove_dir(dir.join(sub));
@@ -157,6 +175,7 @@ mod tests {
             "last-queue.json",
             "home_mixes.json",
             "local-files.json",
+            "watched-stamps.json",
             "library.json.corrupt-123",
             "library.json.v2.bak",
             "library.json.quarantine-5.json",
@@ -169,6 +188,7 @@ mod tests {
             "cache/abcdefghijk.part",
             "bin/yt-dlp.exe",
             "bin/new-yt-dlp.exe",
+            "tag-backups/song_12345.mp3",
         ] {
             touch(&d.join(f));
         }
@@ -181,14 +201,16 @@ mod tests {
         touch(&d.join("cache/notes.txt"));
 
         let r = wipe_own_data(&d).expect("wipe");
-        assert_eq!(r.deleted, 17);
+        assert_eq!(r.deleted, 19);
         assert!(r.locked.is_empty());
         for gone in [
             "settings.json",
             "library.json",
             "last-queue.json",
             "home_mixes.json",
+            "watched-stamps.json",
             "crash.log",
+            "tag-backups",
         ] {
             assert!(!d.join(gone).exists(), "{gone}");
         }

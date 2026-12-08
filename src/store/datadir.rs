@@ -14,7 +14,7 @@ pub const OPEN_LINK: &str = "open-link.txt";
 
 /// Base names of the documents Whytify keeps in its data directory (each may also exist with a
 /// `.tmp`, `.bak`, `.corrupt-*` or `.quarantine-*` suffix).
-pub const OWN_FILES: [&str; 10] = [
+pub const OWN_FILES: [&str; 11] = [
     "settings.json",
     "library.json",
     "last-queue.json",
@@ -23,6 +23,7 @@ pub const OWN_FILES: [&str; 10] = [
     "home_genres.json",
     "home_discover.json",
     "local-files.json",
+    crate::backend::watched::STAMPS_FILE,
     OPEN_LINK,
     crate::backend::spotify_auth::FILE,
 ];

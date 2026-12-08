@@ -77,7 +77,7 @@ pub struct ScanPlan {
     pub new_stamps: HashMap<String, FileStamp>,
 }
 
-const STAMPS_FILE: &str = "watched-stamps.json";
+pub const STAMPS_FILE: &str = "watched-stamps.json";
 
 fn load_stamps(data_dir: &Path) -> HashMap<String, FileStamp> {
     let path = data_dir.join(STAMPS_FILE);

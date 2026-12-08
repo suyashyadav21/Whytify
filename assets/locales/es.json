@@ -956,5 +956,6 @@
     "tag_editor.err.locked":  "The file is locked by playback or another program (such as antivirus). Close it and click Retry.",
     "tag_editor.backup_setting_label":  "Back up files before editing tags",
     "tag_editor.backup_setting_help":  "Saves a copy in Whytify\u0027s data folder before overwriting tags (last 20 backups / 200 MB).",
-    "watched.removed_folder_toast":  "Watched folder removed. Existing tracks were kept in your library."
+    "watched.removed_folder_toast":  "Watched folder removed. Existing tracks were kept in your library.",
+    "tag_editor.err.space":  "Not enough free disk space on {path} (need at least {mb} MB)."
 }

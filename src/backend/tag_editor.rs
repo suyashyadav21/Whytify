@@ -28,6 +28,8 @@ pub const MAX_COVER_BYTES: usize = 10 * 1024 * 1024;
 pub const COVER_DOWNSCALE_MAX_PX: u32 = 1000;
 pub const MAX_TAG_BACKUPS: usize = 20;
 pub const MAX_TAG_BACKUP_BYTES: u64 = 200 * 1024 * 1024;
+const TEMP_HEADROOM_BYTES: u64 = 10 * 1024 * 1024;
+const BACKUP_HEADROOM_BYTES: u64 = 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TagEditorError {
@@ -37,6 +39,7 @@ pub enum TagEditorError {
     CoverTooLarge,
     UnsupportedCoverFormat,
     InvalidCoverImage,
+    InsufficientSpace { path: String, needed_mb: u64 },
     FileLocked(String),
     VerifyFailed(String),
     Io(String),
@@ -58,6 +61,10 @@ impl std::fmt::Display for TagEditorError {
                 write!(f, "Only JPEG and PNG cover images are supported.")
             }
             Self::InvalidCoverImage => write!(f, "The selected cover file is not a valid image."),
+            Self::InsufficientSpace { path, needed_mb } => write!(
+                f,
+                "Not enough free disk space on {path} (need at least {needed_mb} MB)."
+            ),
             Self::FileLocked(msg) => write!(f, "File is in use or locked ({msg})."),
             Self::VerifyFailed(msg) => write!(f, "Tag verification failed ({msg})."),
             Self::Io(msg) => write!(f, "{msg}"),
@@ -324,6 +331,122 @@ fn probe_with_ext(
         .map_err(|e| TagEditorError::Io(e.to_string()))
 }
 
+#[cfg(windows)]
+mod win_fs {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::Path;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(
+            lpDirectoryName: *const u16,
+            lpFreeBytesAvailableToCaller: *mut u64,
+            lpTotalNumberOfBytes: *mut u64,
+            lpTotalNumberOfFreeBytes: *mut u64,
+        ) -> i32;
+        fn SetFileAttributesW(lpFileName: *const u16, dwFileAttributes: u32) -> i32;
+    }
+
+    fn to_wide(p: &Path) -> Vec<u16> {
+        p.as_os_str().encode_wide().chain(Some(0)).collect()
+    }
+
+    pub fn free_bytes(path: &Path) -> Option<u64> {
+        let mut cur = Some(path);
+        while let Some(p) = cur {
+            if p.exists() {
+                let target = if p.is_file() {
+                    p.parent().unwrap_or(p)
+                } else {
+                    p
+                };
+                let wide = to_wide(target);
+                let mut avail = 0u64;
+                let mut total = 0u64;
+                let mut free = 0u64;
+                // SAFETY: `wide` is null-terminated UTF-16 and output pointers are valid stack locals.
+                let ok = unsafe {
+                    GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, &mut total, &mut free)
+                };
+                if ok != 0 {
+                    return Some(avail);
+                }
+            }
+            cur = p.parent();
+        }
+        None
+    }
+
+    pub fn set_attributes(path: &Path, attrs: u32) {
+        let wide = to_wide(path);
+        // SAFETY: `wide` is a null-terminated UTF-16 path string.
+        unsafe {
+            let _ = SetFileAttributesW(wide.as_ptr(), attrs);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct SavedFileMeta {
+    created: Option<std::time::SystemTime>,
+    #[cfg(windows)]
+    attrs: Option<u32>,
+}
+
+fn capture_file_meta(path: &Path) -> SavedFileMeta {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return SavedFileMeta::default();
+    };
+    SavedFileMeta {
+        created: meta.created().ok(),
+        #[cfg(windows)]
+        attrs: Some(std::os::windows::fs::MetadataExt::file_attributes(&meta)),
+    }
+}
+
+fn restore_file_meta(path: &Path, saved: SavedFileMeta) {
+    if let Some(created) = saved.created {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::FileTimesExt;
+            let times = std::fs::FileTimes::new().set_created(created);
+            if let Ok(f) = std::fs::File::options().write(true).open(path) {
+                let _ = f.set_times(times);
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = created;
+    }
+    #[cfg(windows)]
+    if let Some(attrs) = saved.attrs {
+        win_fs::set_attributes(path, attrs);
+    }
+}
+
+pub fn available_space_bytes(path: &Path) -> Option<u64> {
+    #[cfg(windows)]
+    {
+        win_fs::free_bytes(path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        None
+    }
+}
+
+pub fn check_free_space(path: &Path, required_bytes: u64) -> Result<(), TagEditorError> {
+    if let Some(avail) = available_space_bytes(path) {
+        if avail < required_bytes {
+            return Err(TagEditorError::InsufficientSpace {
+                path: path.to_string_lossy().into_owned(),
+                needed_mb: required_bytes.div_ceil(1024 * 1024),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// Safely write `input` tags to `path`, verifying before replacing and preserving unrelated tags.
 pub fn save_tags_blocking(
     path: &Path,
@@ -349,6 +472,20 @@ pub fn save_tags_blocking(
         CoverEdit::Set { bytes, downscale } => Some(Some(prepare_cover(bytes, *downscale)?)),
     };
 
+    let orig_len = std::fs::metadata(path).map_err(classify_io_err)?.len();
+    let cover_extra = match &cover_prepared {
+        Some(Some((b, _))) => b.len() as u64,
+        _ => 0,
+    };
+    check_free_space(
+        path.parent().unwrap_or(path),
+        orig_len + cover_extra + TEMP_HEADROOM_BYTES,
+    )?;
+    if make_backup {
+        check_free_space(data_dir, orig_len + BACKUP_HEADROOM_BYTES)?;
+    }
+
+    let orig_meta = capture_file_meta(path);
     let tmp = temp_path_for(path);
     let mut guard = TempCleanup(Some(tmp.clone()));
     std::fs::copy(path, &tmp).map_err(classify_io_err)?;
@@ -360,47 +497,51 @@ pub fn save_tags_blocking(
         if tagged.primary_tag().is_none() {
             tagged.insert_tag(Tag::new(primary_type));
         }
-        let tag = tagged
-            .primary_tag_mut()
-            .ok_or_else(|| TagEditorError::Io("Could not open primary tag".into()))?;
-
-        if title.is_empty() {
-            tag.remove_title();
-        } else {
-            tag.set_title(title.clone());
-        }
-        if artist.is_empty() {
-            tag.remove_artist();
-        } else {
-            tag.set_artist(artist.clone());
-        }
-        if album.is_empty() {
-            tag.remove_album();
-        } else {
-            tag.set_album(album.clone());
-        }
-        match year {
-            Some(y) => tag.set_date(Timestamp {
-                year: y as u16,
-                ..Default::default()
-            }),
-            None => tag.remove_date(),
-        }
-        match track_number {
-            Some(n) => tag.set_track(n),
-            None => tag.remove_track(),
+        let tag_types: Vec<_> = tagged.tags().iter().map(|t| t.tag_type()).collect();
+        for tt in tag_types {
+            let Some(tag) = tagged.tag_mut(tt) else {
+                continue;
+            };
+            if title.is_empty() {
+                tag.remove_title();
+            } else {
+                tag.set_title(title.clone());
+            }
+            if artist.is_empty() {
+                tag.remove_artist();
+            } else {
+                tag.set_artist(artist.clone());
+            }
+            if album.is_empty() {
+                tag.remove_album();
+            } else {
+                tag.set_album(album.clone());
+            }
+            match year {
+                Some(y) => tag.set_date(Timestamp {
+                    year: y as u16,
+                    ..Default::default()
+                }),
+                None => tag.remove_date(),
+            }
+            match track_number {
+                Some(n) => tag.set_track(n),
+                None => tag.remove_track(),
+            }
         }
 
         if let Some(cover_opt) = cover_prepared {
-            while tag.picture_count() > 0 {
-                tag.remove_picture(0);
-            }
-            if let Some((bytes, mime)) = cover_opt {
-                let pic = Picture::unchecked(bytes)
-                    .pic_type(PictureType::CoverFront)
-                    .mime_type(mime)
-                    .build();
-                tag.push_picture(pic);
+            if let Some(tag) = tagged.primary_tag_mut() {
+                while tag.picture_count() > 0 {
+                    tag.remove_picture(0);
+                }
+                if let Some((bytes, mime)) = cover_opt {
+                    let pic = Picture::unchecked(bytes)
+                        .pic_type(PictureType::CoverFront)
+                        .mime_type(mime)
+                        .build();
+                    tag.push_picture(pic);
+                }
             }
         }
 
@@ -440,6 +581,7 @@ pub fn save_tags_blocking(
 
     replace_with_retry(&tmp, path)?;
     guard.0 = None;
+    restore_file_meta(path, orig_meta);
 
     let meta = local_tags::read_meta(path, covers_dir);
     let updated = local_tags::to_track("local-updated", path, meta);
@@ -461,6 +603,23 @@ mod tests {
         frame[3] = 0x00;
         let mut out = frame.clone();
         out.extend_from_slice(&frame);
+        std::fs::write(path, out).unwrap();
+    }
+
+    /// Minimal valid FLAC (fLaC header + 38-byte STREAMINFO metadata block) for lofty write tests.
+    fn write_minimal_flac(path: &Path) {
+        let mut out = Vec::with_capacity(42);
+        out.extend_from_slice(b"fLaC");
+        out.extend_from_slice(&[0x80, 0x00, 0x00, 0x22]); // last block = STREAMINFO, length = 34
+        let mut info = [0u8; 34];
+        info[0..2].copy_from_slice(&4096u16.to_be_bytes());
+        info[2..4].copy_from_slice(&4096u16.to_be_bytes());
+        // Sample rate 44100 (20 bits) | 1 ch-1=1 (3 bits) | 16 bps-1=15 (5 bits)
+        info[10] = 0x0A;
+        info[11] = 0xC4;
+        info[12] = 0x42;
+        info[13] = 0xF0;
+        out.extend_from_slice(&info);
         std::fs::write(path, out).unwrap();
     }
 
@@ -525,7 +684,7 @@ mod tests {
         let mp3 = base.join("song.mp3");
         write_minimal_mp3(&mp3);
 
-        // Seed ReplayGain and an unrelated custom frame.
+        // Seed ReplayGain, an unrelated custom frame, AND a stale secondary ID3v1 tag.
         {
             let mut tagged = Probe::open(&mp3).unwrap().read().unwrap();
             let pt = tagged.file_type().primary_tag_type();
@@ -534,8 +693,13 @@ mod tests {
             tag.insert_text(ItemKey::ReplayGainTrackGain, "-6.5 dB".into());
             tag.insert_text(ItemKey::Comment, "keep-me-intact".into());
             tagged.insert_tag(tag);
+
+            let mut v1 = Tag::new(lofty::tag::TagType::Id3v1);
+            v1.set_title("Stale ID3v1 Title".into());
+            tagged.insert_tag(v1);
             tagged.save_to_path(&mp3, WriteOptions::default()).unwrap();
         }
+        let orig_created = std::fs::metadata(&mp3).unwrap().created().ok();
         let original_bytes = std::fs::read(&mp3).unwrap();
 
         // Invalid input leaves original byte-identical and no .whytify-tmp left behind.
@@ -588,7 +752,71 @@ mod tests {
         });
         assert!(has_rg, "ReplayGain tag must be preserved");
         assert!(has_comment, "unrelated tags must be preserved");
+        assert_eq!(
+            reread
+                .tag(lofty::tag::TagType::Id3v1)
+                .and_then(|t| t.title())
+                .as_deref(),
+            Some("New Title"),
+            "secondary ID3v1 tag must be kept consistent"
+        );
+        if let Some(before) = orig_created {
+            let after = std::fs::metadata(&mp3).unwrap().created().ok();
+            assert_eq!(after, Some(before), "creation time must be preserved");
+        }
 
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn save_tags_works_on_real_flac_and_preserves_replaygain() {
+        let base = std::env::temp_dir().join(format!("wt-flaced-{}", uuid::Uuid::new_v4()));
+        let data_dir = base.join("data");
+        let covers_dir = data_dir.join("covers");
+        std::fs::create_dir_all(&covers_dir).unwrap();
+        let flac = base.join("song.flac");
+        write_minimal_flac(&flac);
+
+        {
+            let mut tagged = Probe::open(&flac).unwrap().read().unwrap();
+            let pt = tagged.file_type().primary_tag_type();
+            let mut tag = Tag::new(pt);
+            tag.set_title("Old FLAC".into());
+            tag.insert_text(ItemKey::ReplayGainTrackGain, "-4.2 dB".into());
+            tagged.insert_tag(tag);
+            tagged.save_to_path(&flac, WriteOptions::default()).unwrap();
+        }
+
+        let input = TagEditInput {
+            title: "Updated FLAC".into(),
+            artist: "FLAC Artist".into(),
+            album: "FLAC Album".into(),
+            year: "2023".into(),
+            track_number: "2".into(),
+            cover: CoverEdit::Keep,
+        };
+        let (updated, _) =
+            save_tags_blocking(&flac, &input, &data_dir, &covers_dir, false).unwrap();
+        assert_eq!(updated.title.as_str(), "Updated FLAC");
+
+        let reread = Probe::open(&flac).unwrap().read().unwrap();
+        let tag = reread.primary_tag().unwrap();
+        assert_eq!(tag.title().as_deref(), Some("Updated FLAC"));
+        assert!(tag.items().any(|i| {
+            i.key() == ItemKey::ReplayGainTrackGain
+                && matches!(i.value(), ItemValue::Text(v) if v == "-4.2 dB")
+        }));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn insufficient_space_check_rejects_excessive_requirement_without_writing() {
+        let base = std::env::temp_dir().join(format!("wt-space-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&base).unwrap();
+        if available_space_bytes(&base).is_some() {
+            let err = check_free_space(&base, u64::MAX / 2).unwrap_err();
+            assert!(matches!(err, TagEditorError::InsufficientSpace { .. }));
+        }
         let _ = std::fs::remove_dir_all(&base);
     }
 

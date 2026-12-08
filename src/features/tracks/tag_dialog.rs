@@ -28,6 +28,10 @@ fn format_err(err: &TagEditorError) -> String {
         TagEditorError::CoverTooLarge => t("tag_editor.err.cover_size"),
         TagEditorError::UnsupportedCoverFormat => t("tag_editor.err.cover_format"),
         TagEditorError::InvalidCoverImage => t("tag_editor.err.cover_invalid"),
+        TagEditorError::InsufficientSpace { path, needed_mb } => t_args(
+            "tag_editor.err.space",
+            &[("path", path), ("mb", &needed_mb.to_string())],
+        ),
         TagEditorError::FileLocked(_) => t("tag_editor.err.locked"),
         TagEditorError::VerifyFailed(_) | TagEditorError::Io(_) => err.to_string(),
     }

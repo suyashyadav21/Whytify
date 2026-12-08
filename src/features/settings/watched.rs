@@ -303,7 +303,7 @@ pub fn WatchedFoldersCard() -> Element {
                                 store::settings().update(|s| s.apply(SettingsChange::WatchedFolders(next)))
                             })
                             .await;
-                            if matches!(res, Ok(Ok(()))) {
+                            if matches!(res, Ok(Ok(_))) {
                                 folder_rev += 1;
                                 toast_success(t("watched.removed_folder_toast"));
                             }
