@@ -5,11 +5,11 @@ use dioxus::prelude::*;
 use crate::backend::{api, Coded};
 use crate::features::tracks::actions::play_shuffled;
 use crate::features::tracks::state::update_library;
-use crate::i18n::t_count;
+use crate::i18n::{t_args, t_count};
 use crate::model::Track;
 use crate::player::controller;
 use crate::routes::Route;
-use crate::ui::{toast_error, toast_success};
+use crate::ui::{toast, toast_error, toast_success};
 
 /// Pick audio files with the native dialog, store them as local files and show the count.
 pub fn add_local_files() {
@@ -18,8 +18,14 @@ pub fn add_local_files() {
         match api::import_audio().await {
             Ok(tracks) if tracks.is_empty() => {}
             Ok(tracks) => {
+                let merged_note =
+                    crate::features::tracks::state::library().merged_target_title(&tracks);
                 update_library(|lib| lib.add_local_files(&tracks));
-                toast_success(t_count("home.local_added", tracks.len()));
+                if let Some(title) = merged_note {
+                    toast(t_args("dup.merged_notice_target", &[("title", &title)]));
+                } else {
+                    toast_success(t_count("home.local_added", tracks.len()));
+                }
                 nav.replace(Route::Library {
                     tab: "local".into(),
                 });
@@ -36,8 +42,14 @@ pub fn add_local_folder() {
         match api::import_folder().await {
             Ok(tracks) if tracks.is_empty() => {}
             Ok(tracks) => {
+                let merged_note =
+                    crate::features::tracks::state::library().merged_target_title(&tracks);
                 update_library(|lib| lib.add_local_files(&tracks));
-                toast_success(t_count("home.local_added", tracks.len()));
+                if let Some(title) = merged_note {
+                    toast(t_args("dup.merged_notice_target", &[("title", &title)]));
+                } else {
+                    toast_success(t_count("home.local_added", tracks.len()));
+                }
                 nav.replace(Route::Library {
                     tab: "local".into(),
                 });

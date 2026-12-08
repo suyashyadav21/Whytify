@@ -384,6 +384,52 @@ pub fn apply_merge(lib: &Library, group: &DuplicateGroup, keep_idx: usize) -> Li
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreMergeBackup {
+    pub filename: String,
+    pub path: std::path::PathBuf,
+    pub timestamp_ms: u64,
+}
+
+/// List available library-only pre-merge backups, newest first (up to 5).
+pub fn list_pre_merge_backups(data_dir: &Path) -> Vec<PreMergeBackup> {
+    let dir = data_dir.join("backups");
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut list: Vec<PreMergeBackup> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_str()?.to_owned();
+            if !crate::features::settings::wipe::is_pre_merge_backup(&name) {
+                return None;
+            }
+            let ts = name
+                .strip_prefix("library-pre-merge-")?
+                .strip_suffix(".json")?
+                .parse::<u64>()
+                .ok()?;
+            Some(PreMergeBackup {
+                filename: name,
+                path: e.path(),
+                timestamp_ms: ts,
+            })
+        })
+        .collect();
+    list.sort_by_key(|b| std::cmp::Reverse(b.timestamp_ms));
+    list
+}
+
+/// Decode a pre-merge backup file into a `Library`.
+pub fn load_pre_merge_backup(path: &Path) -> Result<Library, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let val: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let mut report = crate::store::versioned::LoadReport::default();
+    let mut dropped = Vec::new();
+    versioned::decode::<Library>(val, &mut report, &mut dropped)
+        .map_err(|()| "damaged pre-merge backup".to_owned())
+}
+
 /// Write a library-only pre-merge backup (no settings, no tokens) and keep at most the last 5.
 pub fn write_pre_merge_backup(data_dir: &Path, lib: &Library, now_ms: u64) -> std::io::Result<()> {
     let dir = data_dir.join("backups");
@@ -734,6 +780,25 @@ mod tests {
         let report = crate::features::settings::wipe::wipe_own_data(&dir).unwrap();
         assert!(report.deleted >= 5);
         assert!(!backups_dir.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_and_load_pre_merge_backup_restores_library() {
+        let dir = std::env::temp_dir().join(format!("wt-pmrestore-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lib = Library::default().create_playlist("p1", "Saved Before Merge", 42);
+        write_pre_merge_backup(&dir, &lib, 1_700_000_000_000).unwrap();
+
+        let list = list_pre_merge_backups(&dir);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].timestamp_ms, 1_700_000_000_000);
+
+        let restored = load_pre_merge_backup(&list[0].path).unwrap();
+        assert_eq!(
+            restored.playlist("p1").unwrap().name.as_str(),
+            "Saved Before Merge"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

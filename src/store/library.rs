@@ -301,6 +301,22 @@ impl Library {
         self.merged_into.iter().any(|(dup, _)| dup == id)
     }
 
+    /// If any track in `tracks` was merged into another track, return the kept track's title.
+    pub fn merged_target_title(&self, tracks: &[Track]) -> Option<String> {
+        for t in tracks {
+            if self.is_merged_duplicate(&t.id) {
+                let kept_id = self.resolve_merged_id(&t.id);
+                let title = self
+                    .find_saved_track(kept_id)
+                    .map(|k| k.title.to_string())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| kept_id.to_owned());
+                return Some(title);
+            }
+        }
+        None
+    }
+
     pub fn find_saved_track(&self, id: &str) -> Option<&Track> {
         self.liked
             .iter()

@@ -7,23 +7,33 @@ use crate::i18n::{t, t_args};
 use crate::model::Track;
 use crate::store::library::{new_id, now_ms};
 use crate::ui::{
-    toast_success, Button, ButtonSize, ButtonVariant, Dialog, DialogSize, Icon, TextInput,
+    toast, toast_success, Button, ButtonSize, ButtonVariant, Dialog, DialogSize, Icon, TextInput,
 };
 
 /// Add `tracks` to the playlist `id` and tell the user where they went.
 pub fn add_tracks_to(id: &str, name: &str, tracks: &[Track]) {
+    let merged_note = library().merged_target_title(tracks);
     update_library(|lib| lib.add_to_playlist(id, tracks, now_ms()));
-    toast_success(t_args("playlist.added", &[("name", name)]));
+    if let Some(title) = merged_note {
+        toast(t_args("dup.merged_notice_target", &[("title", &title)]));
+    } else {
+        toast_success(t_args("playlist.added", &[("name", name)]));
+    }
 }
 
 /// Create a playlist with `name` holding `tracks`.
 pub fn create_playlist_with(name: &str, tracks: &[Track]) {
     let id = new_id();
+    let merged_note = library().merged_target_title(tracks);
     update_library(|lib| {
         lib.create_playlist(&id, name, now_ms())
             .add_to_playlist(&id, tracks, now_ms())
     });
-    toast_success(t_args("playlist.added", &[("name", name.trim())]));
+    if let Some(title) = merged_note {
+        toast(t_args("dup.merged_notice_target", &[("title", &title)]));
+    } else {
+        toast_success(t_args("playlist.added", &[("name", name.trim())]));
+    }
 }
 
 /// Open when `tracks` is `Some`; closes through `on_close` after an add or Esc.
