@@ -56,6 +56,11 @@ pub fn is_cover_file(name: &str) -> bool {
         .is_some_and(crate::backend::local_tags::valid_cover_hash)
 }
 
+/// `library-pre-merge-<ts>.json`: pre-merge library backup.
+pub fn is_pre_merge_backup(name: &str) -> bool {
+    name.starts_with("library-pre-merge-") && name.ends_with(".json")
+}
+
 /// `yt-dlp.exe`, `yt-dlp.exe.part`, `new-yt-dlp.exe`, ...
 pub fn is_helper_file(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
@@ -95,12 +100,14 @@ pub fn wipe_own_data(dir: &Path) -> Result<WipeReport, Refusal> {
         crate::backend::lyrics_cache::is_cache_file,
         &mut report,
     );
+    delete_matching(&dir.join("backups"), is_pre_merge_backup, &mut report);
     // Only folders that are now empty; anything else in them is not ours.
     for sub in [
         "cache",
         "downloads",
         "covers",
         "bin",
+        "backups",
         crate::backend::lyrics_cache::DIR,
     ] {
         let _ = std::fs::remove_dir(dir.join(sub));

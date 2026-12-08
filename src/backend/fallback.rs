@@ -28,7 +28,7 @@ const MIN_TITLE_SIM: f64 = 0.60;
 const MIN_ARTIST_SIM: f64 = 0.50;
 const STRICT_UNKNOWN_DUR_SIM: f64 = 0.85;
 
-const VARIANT_MARKERS: [&str; 9] = [
+const VARIANT_MARKERS: [&str; 11] = [
     "remix",
     "live",
     "cover",
@@ -38,6 +38,8 @@ const VARIANT_MARKERS: [&str; 9] = [
     "sped up",
     "nightcore",
     "reverb",
+    "remaster",
+    "remastered",
 ];
 
 #[derive(Default)]
@@ -102,7 +104,7 @@ pub fn fallback_providers(track: &Track, settings: &Settings) -> Vec<(ProviderId
     out
 }
 
-fn normalize_text(s: &str) -> String {
+pub(crate) fn normalize_text(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut prev_space = true;
     for ch in s.chars() {
@@ -125,7 +127,7 @@ fn has_marker(normalized_title: &str, marker: &str) -> bool {
 }
 
 /// Reject candidates that introduce variant markers (remix, live, cover, etc.) absent from original.
-fn markers_compatible(orig_title: &str, cand_title: &str) -> bool {
+pub(crate) fn markers_compatible(orig_title: &str, cand_title: &str) -> bool {
     let orig = normalize_text(orig_title);
     let cand = normalize_text(cand_title);
     VARIANT_MARKERS

@@ -133,6 +133,14 @@ pub fn PlaylistsTab() -> Element {
                 }
                 Button {
                     variant: ButtonVariant::Secondary,
+                    icon: "copy",
+                    onclick: move |_| {
+                        nav.push(Route::DuplicatesPage {});
+                    },
+                    {t("dup.find")}
+                }
+                Button {
+                    variant: ButtonVariant::Secondary,
                     icon: "download",
                     onclick: move |_| open_import(),
                     {t("library.empty.import")}
@@ -169,6 +177,14 @@ pub fn PlaylistsTab() -> Element {
                     icon: "sliders-horizontal",
                     onclick: move |_| new_smart_open.set(true),
                     {t("smart.new")}
+                }
+                Button {
+                    variant: ButtonVariant::Secondary,
+                    icon: "copy",
+                    onclick: move |_| {
+                        nav.push(Route::DuplicatesPage {});
+                    },
+                    {t("dup.find")}
                 }
             }
             for folder in folders.iter() {

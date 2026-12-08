@@ -21,6 +21,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Depth-1 playlist folders (`library.json` v2): create, rename, and delete folders without deleting their playlists, and move playlists in/out via menu or drag-and-drop in the sidebar and Library.
 - Playlist export to M3U8 (UTF-8 with local paths, `music.youtube.com` URLs, and source comments) and Excel-ready UTF-8 BOM CSV with formula-injection neutralization (preserving safe `[A-Za-z0-9_-]` track IDs).
 - Smart playlists (`library.json` v3) with live `O(n)` rule evaluation over saved library tracks (liked, play count, last played, artist, duration, source; AND/OR, sort, limit) and unbounded per-track `track_stats` seeded from play history.
+- Duplicate finder and safe merge (`library.json` v4): bucketed `O(N)` detection skipping live/remix/remaster variants, explicit user selection across mixed sources, pre-merge library-only backups (last 5 kept, wiped by Delete all my data), exact Undo, and `merged_into` tracking so merged duplicates are not re-added.
 
 ## [0.2.6] - 2026-11-30
 

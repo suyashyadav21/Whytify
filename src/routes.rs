@@ -5,7 +5,7 @@
 
 use dioxus::prelude::*;
 
-use crate::features::library::SmartPlaylist;
+use crate::features::library::{DuplicatesPage, SmartPlaylist};
 use crate::features::shell::pages::{
     Album, Artist, Home, Library, Playlist, Search, Settings, Stats,
 };
@@ -30,6 +30,8 @@ pub enum Route {
         Playlist { id: String },
         #[route("/smart/:id")]
         SmartPlaylist { id: String },
+        #[route("/duplicates")]
+        DuplicatesPage {},
         #[route("/album/:id")]
         Album { id: String },
         #[route("/artist/:id")]
@@ -48,6 +50,7 @@ impl Route {
             self,
             Route::Playlist { .. }
                 | Route::SmartPlaylist { .. }
+                | Route::DuplicatesPage {}
                 | Route::Album { .. }
                 | Route::Artist { .. }
         )

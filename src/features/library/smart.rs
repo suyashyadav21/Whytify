@@ -145,7 +145,7 @@ fn evaluate_smart_playlist_counted(
     let mut out: Vec<Track> = Vec::new();
     let mut rule_checks: usize = 0;
     for track in saved_iter {
-        if !seen.insert(track.id.as_str()) {
+        if lib.is_merged_duplicate(track.id.as_str()) || !seen.insert(track.id.as_str()) {
             continue;
         }
         let ok = if sp.rules.is_empty() {

@@ -53,6 +53,9 @@ pub struct Library {
     /// Unbounded per-track play counts and last-played timestamps (reused by Smart Playlists & Wrapped).
     #[serde(default)]
     pub track_stats: Vec<TrackStat>,
+    /// Merged duplicate map `(duplicate_id, kept_id)` so merged duplicates are never re-added.
+    #[serde(default)]
+    pub merged_into: Vec<(Id, Id)>,
     /// Most recent search first, case-insensitively unique, capped at [`SEARCH_CAP`].
     pub recent_searches: Vec<String>,
     /// Persisted in [`LAST_QUEUE_FILE`]; still read from `library.json` of older versions.
@@ -283,13 +286,48 @@ impl Library {
         }
     }
 
+    pub fn resolve_merged_id<'a>(&'a self, mut id: &'a str) -> &'a str {
+        for _ in 0..8 {
+            if let Some((_, kept)) = self.merged_into.iter().find(|(dup, _)| dup == id) {
+                id = kept.as_str();
+            } else {
+                break;
+            }
+        }
+        id
+    }
+
+    pub fn is_merged_duplicate(&self, id: &str) -> bool {
+        self.merged_into.iter().any(|(dup, _)| dup == id)
+    }
+
+    pub fn find_saved_track(&self, id: &str) -> Option<&Track> {
+        self.liked
+            .iter()
+            .chain(self.local_files.iter())
+            .chain(self.playlists.iter().flat_map(|p| p.tracks.iter()))
+            .find(|t| t.id == id)
+    }
+
     /// Append tracks that are not already in the playlist (a track appears once per playlist).
+    /// Respects `merged_into` so merged duplicates resolve to the kept track.
     pub fn add_to_playlist(&self, id: &str, tracks: &[Track], now_ms: u64) -> Library {
         with_playlist(self, id, |p| {
             let mut next = p.tracks.clone();
             for t in tracks {
-                if !next.iter().any(|x| x.id == t.id) {
-                    next.push(t.clone());
+                let resolved_id = self.resolve_merged_id(&t.id);
+                let effective = if resolved_id != t.id.as_str() {
+                    self.find_saved_track(resolved_id)
+                        .cloned()
+                        .unwrap_or_else(|| Track {
+                            id: resolved_id.into(),
+                            ..t.clone()
+                        })
+                } else {
+                    t.clone()
+                };
+                if !next.iter().any(|x| x.id == effective.id) {
+                    next.push(effective);
                 }
             }
             Playlist {
@@ -486,6 +524,9 @@ impl Library {
     pub fn add_local_files(&self, tracks: &[Track]) -> Library {
         let mut files = self.local_files.clone();
         for t in tracks {
+            if self.is_merged_duplicate(&t.id) {
+                continue;
+            }
             if !files.iter().any(|f| f.id == t.id) {
                 files.push(t.clone());
             }

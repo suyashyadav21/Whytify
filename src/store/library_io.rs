@@ -112,11 +112,12 @@ fn salvage_playlists(value: Option<&Value>, dropped: &mut Vec<Value>) -> Vec<Pla
 
 impl Versioned for Library {
     const FILE: &'static str = "library.json";
-    const VERSION: u32 = 3;
+    const VERSION: u32 = 4;
 
     /// v0 files called the liked list `likes` and the history `recent`.
     /// v1 files predate `folders` and `Playlist.folder_id`.
     /// v2 files predate `smart_playlists` and `track_stats` (seeded from `history`).
+    /// v3 files predate `merged_into`.
     fn migrate(mut doc: Value, from: u32) -> Value {
         let Some(o) = doc.as_object_mut() else {
             return doc;
@@ -164,6 +165,9 @@ impl Versioned for Library {
                 o.insert("track_stats".into(), Value::Array(seeded));
             }
         }
+        if from <= 3 {
+            o.entry("merged_into").or_insert(Value::Array(Vec::new()));
+        }
         doc
     }
 
@@ -200,6 +204,9 @@ impl Versioned for Library {
             liked: salvage_items(o.get("liked"), dropped, has_id),
             history,
             track_stats,
+            merged_into: salvage_items(o.get("merged_into"), dropped, |(dup, kept): &(Id, Id)| {
+                !dup.is_empty() && !kept.is_empty()
+            }),
             recent_searches: salvage_items(o.get("recent_searches"), dropped, |_: &String| true),
             last_queue: o
                 .get("last_queue")
@@ -293,6 +300,20 @@ mod tests {
         assert_eq!(lib.track_stats[0].last_played_ms, 999_000);
         assert_eq!(lib.folders.len(), 1);
         assert_eq!(lib.playlists[0].folder_id.as_deref(), Some("f1"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn v3_library_migrates_to_v4_with_empty_merged_into() {
+        let dir = std::env::temp_dir().join(format!("wt-lib-v4-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("library.json"),
+            br#"{"version":3,"folders":[],"smart_playlists":[],"playlists":[],"liked":[],"history":[],"track_stats":[],"recent_searches":[],"local_files":[],"lyric_offsets":[]}"#,
+        )
+        .unwrap();
+        let lib = Store::<Library>::open(&dir).get();
+        assert!(lib.merged_into.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

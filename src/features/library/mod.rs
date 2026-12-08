@@ -3,6 +3,7 @@
 pub mod actions;
 pub mod cover;
 mod downloads_tab;
+pub mod duplicates;
 pub mod export;
 pub mod logic;
 pub mod new_dialog;
@@ -15,6 +16,7 @@ pub mod song_tabs;
 pub mod tabs;
 pub mod title_editor;
 
+pub use duplicates::DuplicatesPage;
 pub use new_dialog::open_new_playlist;
 pub use page::Library;
 pub use playlist_page::Playlist;

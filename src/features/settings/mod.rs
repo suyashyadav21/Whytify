@@ -14,7 +14,7 @@ mod rows;
 mod shortcuts;
 mod storage;
 mod user_css;
-mod wipe;
+pub(crate) mod wipe;
 
 use dioxus::prelude::*;
 
