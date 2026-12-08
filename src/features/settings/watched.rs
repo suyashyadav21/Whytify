@@ -93,6 +93,7 @@ pub fn WatchedFoldersCard() -> Element {
     let mut confirm_remove_missing = use_signal(|| false);
     let mut also_remove_playlists = use_signal(|| false);
     let mut confirm_remove_folder: Signal<Option<String>> = use_signal(|| None);
+    let mut folder_rev = use_signal(|| 0u64);
 
     use_effect(move || {
         spawn(async move {
@@ -106,6 +107,7 @@ pub fn WatchedFoldersCard() -> Element {
         });
     });
 
+    let _rev = folder_rev();
     let folders = store::settings().get().watched_folders.clone();
     let lib_snap = store::library().get();
     let missing_count = lib_snap.missing_local.len();
@@ -145,7 +147,7 @@ pub fn WatchedFoldersCard() -> Element {
                 div { class: "flex flex-wrap items-center gap-2",
                     Button {
                         variant: ButtonVariant::Secondary,
-                        icon: "folder-plus",
+                        icon: "plus",
                         onclick: add_folder,
                         {t("watched.add_folder")}
                     }
@@ -285,17 +287,27 @@ pub fn WatchedFoldersCard() -> Element {
                 Button {
                     variant: ButtonVariant::Danger,
                     onclick: move |_| {
-                        if let Some(target) = confirm_remove_folder.take() {
-                            let key = normalize_path_key(std::path::Path::new(&target));
-                            let next: Vec<String> = store::settings()
-                                .get()
-                                .watched_folders
-                                .iter()
-                                .filter(|p| normalize_path_key(std::path::Path::new(p)) != key)
-                                .cloned()
-                                .collect();
-                            let _ = store::settings().update(|s| s.apply(SettingsChange::WatchedFolders(next)));
-                        }
+                        let Some(target) = confirm_remove_folder.take() else {
+                            return;
+                        };
+                        spawn(async move {
+                            let res = tokio::task::spawn_blocking(move || {
+                                let key = normalize_path_key(std::path::Path::new(&target));
+                                let next: Vec<String> = store::settings()
+                                    .get()
+                                    .watched_folders
+                                    .iter()
+                                    .filter(|p| normalize_path_key(std::path::Path::new(p)) != key)
+                                    .cloned()
+                                    .collect();
+                                store::settings().update(|s| s.apply(SettingsChange::WatchedFolders(next)))
+                            })
+                            .await;
+                            if matches!(res, Ok(Ok(()))) {
+                                folder_rev += 1;
+                                toast_success(t("watched.removed_folder_toast"));
+                            }
+                        });
                     },
                     {t("watched.remove")}
                 }
