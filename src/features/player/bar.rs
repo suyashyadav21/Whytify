@@ -93,10 +93,16 @@ fn ArtistLinks(track: Track, #[props(default)] class: String) -> Element {
 #[component]
 fn TrackInfo(track: Track) -> Element {
     let status = *ctl::STATUS.read();
+    let icy_title = if crate::backend::provider::is_radio_id(&track.id) {
+        let _ = *ctl::POSITION.read();
+        crate::backend::api::radio_now_playing(&track.id)
+    } else {
+        None
+    };
     let hint = match status {
         Status::Loading => Some(t("player.loading")),
         Status::FindingSimilar => Some(t("player.autoplay_loading")),
-        _ => None,
+        _ => icy_title,
     };
     let liked = is_current_liked();
     let (like_label, like_icon) = if liked {

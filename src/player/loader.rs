@@ -50,7 +50,9 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
     // The retry must not get the address that just failed from the backend's memory.
     let result = if fresh {
         match api::stream_fresh(&track.id, quality).await {
-            Err(e) if !track.is_local() => {
+            Err(e)
+                if !track.is_local() && !crate::backend::provider::is_non_music_id(&track.id) =>
+            {
                 api::stream_fallback(&track, quality).await.map_err(|_| e)
             }
             other => other,
@@ -69,7 +71,9 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
                     toast(t_args("player.playing_via", &[("source", via)]));
                 }
             }
-            let loudness = if track.is_local() {
+            let loudness = if crate::backend::provider::is_non_music_id(&track.id) {
+                super::effects::TrackLoudness::default()
+            } else if track.is_local() {
                 api::local_loudness(&track.id, true)
                     .await
                     .unwrap_or_default()
@@ -82,7 +86,13 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
             super::effects::set_track_loudness(loudness);
             engine::load(generation, &stream.url, start, autoplay);
             if autoplay {
-                api::notify_scrobble_now_playing(&track, (*store::settings().get()).clone());
+                let cfg = (*store::settings().get()).clone();
+                if cfg.radio_click_counting {
+                    if let Some(uuid) = track.id.strip_prefix("radio-") {
+                        api::radio_record_click(uuid.to_owned());
+                    }
+                }
+                api::notify_scrobble_now_playing(&track, cfg);
             }
             if !autoplay {
                 set_status(Status::Paused);

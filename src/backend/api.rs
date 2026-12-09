@@ -689,6 +689,39 @@ pub async fn lfm_finish_auth(
     Ok(name)
 }
 
+pub fn radio_register_stations(stations: &[RadioStation]) {
+    if let Ok(b) = backend_ref() {
+        b.media.radio.remember(stations);
+    }
+}
+
+pub async fn radio_search(
+    name: String,
+    tag: String,
+    country: String,
+    language: String,
+) -> Result<Vec<RadioStation>, String> {
+    let b = backend_ref().map_err(|_| "Backend not ready".to_owned())?;
+    let dir = b.media.radio.clone();
+    run(async move { dir.search(&name, &tag, &country, &language).await })
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+pub fn radio_record_click(stationuuid: String) {
+    let Ok(b) = backend_ref() else {
+        return;
+    };
+    let dir = b.media.radio.clone();
+    b.rt.spawn(async move {
+        dir.record_click(&stationuuid).await;
+    });
+}
+
+pub fn radio_now_playing(track_id: &str) -> Option<String> {
+    super::radio::current_icy_title(track_id)
+}
+
 /// Read ReplayGain tags or cached loudness for a local track; optionally schedules background
 /// measurement if not yet cached (never blocks playback or changes gain mid-track).
 pub async fn local_loudness(
@@ -812,6 +845,9 @@ pub fn open_cache_folder() {
 pub async fn lyrics(enabled: bool, query: &LyricsQuery<'_>) -> ApiResult<Option<Lyrics>> {
     if !enabled {
         return Err(LyricsError::Disabled.into());
+    }
+    if query.video_id.is_some_and(super::provider::is_non_music_id) {
+        return Ok(None);
     }
     let dir = backend_ref()?.root.join(lyrics_cache::DIR);
     let key = lyrics_cache::cache_key(query);

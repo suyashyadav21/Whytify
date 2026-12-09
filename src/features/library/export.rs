@@ -53,6 +53,7 @@ fn source_label(track: &Track) -> &'static str {
         Some(ProviderId::Audius) => "Audius",
         Some(ProviderId::Jamendo) => "Jamendo",
         Some(ProviderId::InternetArchive) => "Internet Archive",
+        Some(ProviderId::Radio) => "Radio",
         None => "Unknown",
     }
 }
@@ -77,7 +78,7 @@ pub fn track_url(
             .id
             .strip_prefix("jamendo-")
             .map(|raw| format!("https://www.jamendo.com/track/{raw}")),
-        Some(ProviderId::SoundCloud | ProviderId::Audius) | None => None,
+        Some(ProviderId::SoundCloud | ProviderId::Audius | ProviderId::Radio) | None => None,
     }
 }
 

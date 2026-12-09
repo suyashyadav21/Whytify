@@ -62,7 +62,7 @@ fn force_fail_matches(provider: super::provider::ProviderId, val: &str) -> bool 
         ProviderId::Audius => target == "audius",
         ProviderId::Jamendo => target == "jamendo",
         ProviderId::InternetArchive => target == "archive" || target == "ia",
-        ProviderId::Local => false,
+        ProviderId::Local | ProviderId::Radio => false,
     }
 }
 
@@ -116,6 +116,7 @@ pub struct Media {
     /// Anonymous visitor id for the player endpoint, with the time it was fetched.
     visitor: tokio::sync::Mutex<Option<(Instant, String)>>,
     health: super::health::ProviderHealth,
+    pub(super) radio: super::radio::RadioDirectory,
 }
 
 /// A catalog track id: an 11-character YouTube video id or a SoundCloud `sc-<digits>` id.
@@ -198,6 +199,7 @@ impl Media {
             flights: Mutex::new(HashMap::new()),
             visitor: tokio::sync::Mutex::new(None),
             health,
+            radio: super::radio::RadioDirectory::new(),
         });
         state.remove_stale_parts().await;
         let router = proxy::router(state.clone());
@@ -310,6 +312,20 @@ impl Media {
                 return Ok((
                     self.grant(Input::Local(path), "audio/mpeg".into(), None),
                     "local",
+                ));
+            }
+            Some(ProviderId::Radio) => {
+                let st = self.radio.get(key).ok_or(MediaError::Unavailable)?;
+                return Ok((
+                    self.grant(
+                        Input::RadioStream {
+                            track_id: key.to_owned(),
+                            url: st.url_resolved,
+                        },
+                        "audio/mpeg".into(),
+                        None,
+                    ),
+                    "radio",
                 ));
             }
             Some(

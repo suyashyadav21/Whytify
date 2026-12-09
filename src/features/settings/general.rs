@@ -224,6 +224,18 @@ pub fn General(settings: Arc<Settings>, on_change: EventHandler<SettingsChange>)
                 checked: settings.archive_require_license,
                 on_change: move |v| on_change.call(SettingsChange::ArchiveRequireLicense(v)),
             }
+            ToggleRow {
+                label: t("radio.setting.enable"),
+                help: t("radio.setting.enable_help"),
+                checked: settings.radio_enabled,
+                on_change: move |v| on_change.call(SettingsChange::RadioEnabled(v)),
+            }
+            ToggleRow {
+                label: t("radio.setting.clicks"),
+                help: t("radio.setting.clicks_help"),
+                checked: settings.radio_click_counting,
+                on_change: move |v| on_change.call(SettingsChange::RadioClickCounting(v)),
+            }
         }
         h3 { class: "mb-2 mt-6 text-base font-semibold text-fg", "Integrations & Scrobbling" }
         DiscordCard { settings: settings.clone(), on_change }

@@ -96,7 +96,10 @@ pub(super) fn on_queue_end() {
     with_core(|c| c.ended = true);
     let settings = store::settings().get();
     let Some(track) = current_track() else { return };
-    if !settings.autoplay_similar || track.is_local() {
+    if !settings.autoplay_similar
+        || track.is_local()
+        || crate::backend::provider::is_non_music_id(&track.id)
+    {
         return;
     }
     if let Some(list) = take_ahead(&track.id) {

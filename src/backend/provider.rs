@@ -35,6 +35,7 @@ pub enum ProviderId {
     Audius,
     Jamendo,
     InternetArchive,
+    Radio,
 }
 
 impl ProviderId {
@@ -46,6 +47,7 @@ impl ProviderId {
             Self::Audius => "audius",
             Self::Jamendo => "jamendo",
             Self::InternetArchive => "ia",
+            Self::Radio => "radio",
         }
     }
 
@@ -57,8 +59,37 @@ impl ProviderId {
             Self::Audius => "Audius",
             Self::Jamendo => "Jamendo",
             Self::InternetArchive => "Internet Archive",
+            Self::Radio => "Radio",
         }
     }
+}
+
+/// True for `radio-<uuid>` where `<uuid>` is 36 ASCII hex+hyphen chars (`8-4-4-4-12`).
+pub fn is_radio_id(id: &str) -> bool {
+    let Some(u) = id.strip_prefix("radio-") else {
+        return false;
+    };
+    let b = u.as_bytes();
+    b.len() == 36
+        && b[8] == b'-'
+        && b[13] == b'-'
+        && b[18] == b'-'
+        && b[23] == b'-'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| matches!(i, 8 | 13 | 18 | 23) || c.is_ascii_hexdigit())
+}
+
+/// True for `pod-<16 lowercase hex chars>`.
+pub fn is_podcast_id(id: &str) -> bool {
+    let Some(h) = id.strip_prefix("pod-") else {
+        return false;
+    };
+    h.len() == 16 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+pub fn is_non_music_id(id: &str) -> bool {
+    is_radio_id(id) || is_podcast_id(id)
 }
 
 /// True when `id` is non-empty, <= 128 bytes, and safe as a filename (`[A-Za-z0-9_-]`).
@@ -87,6 +118,9 @@ pub fn route_id(id: &str) -> Option<ProviderId> {
     if let Some(rest) = id.strip_prefix("jamendo-") {
         return (!rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
             .then_some(ProviderId::Jamendo);
+    }
+    if is_radio_id(id) {
+        return Some(ProviderId::Radio);
     }
     if let Some(rest) = id.strip_prefix("ia-") {
         return (!rest.is_empty()).then_some(ProviderId::InternetArchive);
@@ -446,6 +480,15 @@ mod tests {
         assert_eq!(route_id("audius-D7KyD"), Some(ProviderId::Audius));
         assert_eq!(route_id("jamendo-1847291"), Some(ProviderId::Jamendo));
         assert_eq!(route_id("ia-gd1977_01"), Some(ProviderId::InternetArchive));
+        assert_eq!(
+            route_id("radio-550e8400-e29b-41d4-a716-446655440000"),
+            Some(ProviderId::Radio)
+        );
+        assert!(is_podcast_id("pod-0123456789abcdef"));
+        assert!(!is_radio_id("radio-short"));
+        assert!(!is_radio_id("dQw4w9WgXcQ"));
+        assert!(!is_podcast_id("pod-0123456789ABCDEF"));
+        assert!(!is_podcast_id("dQw4w9WgXcQ"));
 
         // Reject unsafe or malformed IDs
         assert_eq!(route_id(""), None);

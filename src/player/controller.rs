@@ -353,6 +353,9 @@ pub fn play_uid(uid: u64) {
 // ---- position, volume --------------------------------------------------------------------
 
 pub fn seek_to(seconds: f64) {
+    if current_track().is_some_and(|t| crate::backend::provider::is_radio_id(&t.id)) {
+        return;
+    }
     let target = engine::seek_target(seconds, 0.0, display_duration());
     with_core(|c| {
         c.play_tracker.on_seek(target);

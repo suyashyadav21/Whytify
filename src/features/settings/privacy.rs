@@ -10,7 +10,7 @@ use crate::i18n::{t, t_args};
 use crate::ui::{Banner, BannerKind, Button, ButtonVariant, Dialog, DialogSize, Icon, TextInput};
 
 /// (destination shown as-is, i18n key of "when and what is sent"). Keep in sync with PRIVACY.md.
-pub const NETWORK: [(&str, &str); 20] = [
+pub const NETWORK: [(&str, &str); 22] = [
     ("music.youtube.com", "settings.privacy.row.catalog"),
     (
         "www.youtube.com (visitor id)",
@@ -66,6 +66,14 @@ pub const NETWORK: [(&str, &str); 20] = [
     (
         "ws.audioscrobbler.com · www.last.fm",
         "settings.privacy.row.lastfm",
+    ),
+    (
+        "*.api.radio-browser.info",
+        "settings.privacy.row.radio_browser",
+    ),
+    (
+        "Radio stream hosts (HTTP/HTTPS, public IPs only)",
+        "settings.privacy.row.radio_streams",
     ),
 ];
 

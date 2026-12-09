@@ -38,6 +38,11 @@ pub(super) enum Input {
         host: String,
         addrs: Vec<std::net::SocketAddr>,
     },
+    /// User-initiated Internet Radio stream with public-IP pinning & ICY metadata stripping.
+    RadioStream {
+        track_id: String,
+        url: String,
+    },
     /// A file in our own cache folder (trusted path).
     File(PathBuf),
     /// A user-added music file: re-validated every time it is served.
@@ -195,6 +200,9 @@ async fn serve(
         Input::VerifiedWeb { url, host, addrs } => {
             let pinned = crate::backend::providers::audius::pinned_client(&host, &addrs)?;
             web::serve_web(&pinned, url, range, method).await
+        }
+        Input::RadioStream { track_id, url } => {
+            crate::backend::radio::serve_radio_stream(track_id, url).await
         }
         Input::File(path) => serve_file(&path, &ticket.mime, range, method).await,
         Input::Local(path) => {

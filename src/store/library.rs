@@ -59,6 +59,9 @@ pub struct Library {
     /// Local track IDs whose files are currently missing from disk (never stored on `Track`).
     #[serde(default)]
     pub missing_local: Vec<Id>,
+    /// Favorite Internet Radio station snapshots (`library.json` v6).
+    #[serde(default)]
+    pub radio_favorites: Vec<crate::model::RadioStation>,
     /// Most recent search first, case-insensitively unique, capped at [`SEARCH_CAP`].
     pub recent_searches: Vec<String>,
     /// Persisted in [`LAST_QUEUE_FILE`]; still read from `library.json` of older versions.
@@ -410,7 +413,11 @@ impl Library {
     }
 
     /// Put the track at the top of the history and update unbounded `track_stats`.
+    /// Radio stations and podcasts are excluded from music history and stats.
     pub fn record_play(&self, track: &Track, now_ms: u64) -> Library {
+        if crate::backend::provider::is_non_music_id(&track.id) {
+            return self.clone();
+        }
         let earlier = self.history.iter().find(|h| h.track.id == track.id);
         let prev_plays = self
             .track_stats
@@ -454,6 +461,9 @@ impl Library {
 
     /// Count a skip for the track's history entry (no entry: nothing to count against).
     pub fn record_skip(&self, track_id: &str) -> Library {
+        if crate::backend::provider::is_non_music_id(track_id) {
+            return self.clone();
+        }
         let history = self
             .history
             .iter()
@@ -475,6 +485,28 @@ impl Library {
     pub fn set_missing_local(&self, missing: Vec<Id>) -> Library {
         Library {
             missing_local: missing,
+            ..self.clone()
+        }
+    }
+
+    pub fn is_radio_favorite(&self, stationuuid: &str) -> bool {
+        self.radio_favorites
+            .iter()
+            .any(|s| s.stationuuid == stationuuid)
+    }
+
+    pub fn toggle_radio_favorite(&self, station: &crate::model::RadioStation) -> Library {
+        let mut favs = self.radio_favorites.clone();
+        if let Some(pos) = favs
+            .iter()
+            .position(|s| s.stationuuid == station.stationuuid)
+        {
+            favs.remove(pos);
+        } else {
+            favs.insert(0, station.clone());
+        }
+        Library {
+            radio_favorites: favs,
             ..self.clone()
         }
     }

@@ -112,7 +112,7 @@ fn salvage_playlists(value: Option<&Value>, dropped: &mut Vec<Value>) -> Vec<Pla
 
 impl Versioned for Library {
     const FILE: &'static str = "library.json";
-    const VERSION: u32 = 5;
+    const VERSION: u32 = 6;
 
     /// v0 files called the liked list `likes` and the history `recent`.
     /// v1 files predate `folders` and `Playlist.folder_id`.
@@ -172,6 +172,10 @@ impl Versioned for Library {
         if from <= 4 {
             o.entry("missing_local").or_insert(Value::Array(Vec::new()));
         }
+        if from <= 5 {
+            o.entry("radio_favorites")
+                .or_insert(Value::Array(Vec::new()));
+        }
         doc
     }
 
@@ -212,6 +216,11 @@ impl Versioned for Library {
                 !dup.is_empty() && !kept.is_empty()
             }),
             missing_local: salvage_items(o.get("missing_local"), dropped, |id: &Id| !id.is_empty()),
+            radio_favorites: salvage_items(
+                o.get("radio_favorites"),
+                dropped,
+                |s: &crate::model::RadioStation| !s.stationuuid.is_empty(),
+            ),
             recent_searches: salvage_items(o.get("recent_searches"), dropped, |_: &String| true),
             last_queue: o
                 .get("last_queue")
@@ -333,6 +342,20 @@ mod tests {
         .unwrap();
         let lib = Store::<Library>::open(&dir).get();
         assert!(lib.missing_local.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn v5_library_migrates_to_v6_with_empty_radio_favorites() {
+        let dir = std::env::temp_dir().join(format!("wt-lib-v6-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("library.json"),
+            br#"{"version":5,"folders":[],"smart_playlists":[],"playlists":[],"liked":[],"history":[],"track_stats":[],"merged_into":[],"missing_local":[],"recent_searches":[],"local_files":[],"lyric_offsets":[]}"#,
+        )
+        .unwrap();
+        let lib = Store::<Library>::open(&dir).get();
+        assert!(lib.radio_favorites.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -406,6 +406,12 @@ pub struct Settings {
     /// Strip common suffixes such as "(Official Video)" before scrobbling (default off).
     #[serde(default, deserialize_with = "lenient")]
     pub scrobble_clean_titles: bool,
+    /// Enable Internet Radio directory & streaming (opt-in, off by default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub radio_enabled: bool,
+    /// Send anonymous Radio Browser click counts when starting a station (opt-in, off by default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub radio_click_counting: bool,
     /// Show the current song as "Listening to" in Discord (opt-in; talks only to local Discord).
     #[serde(deserialize_with = "lenient")]
     pub discord_enabled: bool,
@@ -479,6 +485,8 @@ impl Default for Settings {
             scrobble_lastfm_enabled: false,
             scrobble_now_playing: false,
             scrobble_clean_titles: false,
+            radio_enabled: false,
+            radio_click_counting: false,
             discord_enabled: false,
             discord_app_id: String::new(),
             provider_audius: false,
@@ -531,6 +539,8 @@ pub enum SettingsChange {
     ScrobbleLastfmEnabled(bool),
     ScrobbleNowPlaying(bool),
     ScrobbleCleanTitles(bool),
+    RadioEnabled(bool),
+    RadioClickCounting(bool),
     DiscordEnabled(bool),
     DiscordAppId(String),
     ProviderAudius(bool),
@@ -591,6 +601,8 @@ impl Settings {
             SettingsChange::ScrobbleLastfmEnabled(v) => next.scrobble_lastfm_enabled = v,
             SettingsChange::ScrobbleNowPlaying(v) => next.scrobble_now_playing = v,
             SettingsChange::ScrobbleCleanTitles(v) => next.scrobble_clean_titles = v,
+            SettingsChange::RadioEnabled(v) => next.radio_enabled = v,
+            SettingsChange::RadioClickCounting(v) => next.radio_click_counting = v,
             SettingsChange::DiscordEnabled(v) => next.discord_enabled = v,
             SettingsChange::DiscordAppId(v) => {
                 next.discord_app_id = v.trim().chars().take(64).collect();
@@ -677,7 +689,7 @@ fn sanitize_peq_presets(presets: Vec<PeqPreset>) -> Vec<PeqPreset> {
 
 impl Versioned for Settings {
     const FILE: &'static str = "settings.json";
-    const VERSION: u32 = 10;
+    const VERSION: u32 = 11;
 
     /// v0 files used `lang` (a code), `dark` (bool) and `cache_mb`.
     /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo`;
@@ -743,6 +755,11 @@ impl Versioned for Settings {
             o.entry("scrobble_now_playing")
                 .or_insert(Value::Bool(false));
             o.entry("scrobble_clean_titles")
+                .or_insert(Value::Bool(false));
+        }
+        if from <= 10 {
+            o.entry("radio_enabled").or_insert(Value::Bool(false));
+            o.entry("radio_click_counting")
                 .or_insert(Value::Bool(false));
         }
         doc
@@ -1155,6 +1172,20 @@ mod tests {
             validate_lb_url("https://custom.lb.example/").unwrap(),
             "https://custom.lb.example"
         );
+    }
+
+    #[test]
+    fn v10_settings_migrates_to_v11_with_radio_off() {
+        let d = dir();
+        std::fs::write(
+            d.join("settings.json"),
+            br#"{"version":10,"scrobble_lb_enabled":true}"#,
+        )
+        .unwrap();
+        let s = Store::<Settings>::open(&d).get();
+        assert!(!s.radio_enabled);
+        assert!(!s.radio_click_counting);
+        assert!(s.scrobble_lb_enabled);
     }
 }
 

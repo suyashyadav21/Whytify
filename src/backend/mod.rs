@@ -23,6 +23,7 @@ mod palette_net;
 pub mod provider;
 pub mod providers;
 mod proxy;
+pub mod radio;
 pub mod scrobble;
 pub mod secrets;
 pub mod share;

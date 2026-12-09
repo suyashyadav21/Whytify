@@ -93,11 +93,21 @@ pub fn SeekRow(#[props(default)] class: String) -> Element {
     let pos = *ctl::POSITION.read();
     let _ = ctl::DURATION.read();
     let dur = ctl::display_duration();
+    let is_radio =
+        ctl::current_track().is_some_and(|t| crate::backend::provider::is_radio_id(&t.id));
     let max = dur.max(1.0);
     let elapsed = format_time(pos);
-    let total = format_time(dur);
-    let shown = pos.min(max);
-    let text = format!("{elapsed} / {total}");
+    let total = if is_radio {
+        t("radio.live")
+    } else {
+        format_time(dur)
+    };
+    let shown = if is_radio { 0.0 } else { pos.min(max) };
+    let text = if is_radio {
+        format!("{elapsed} · {total}")
+    } else {
+        format!("{elapsed} / {total}")
+    };
     rsx! {
         div { class: "flex w-full items-center gap-3 {class}",
             span { class: "w-10 flex-none text-right text-xs tabular-nums text-muted", "{elapsed}" }
@@ -108,7 +118,7 @@ pub fn SeekRow(#[props(default)] class: String) -> Element {
                 big_step: 10.0,
                 label: t("player.seek"),
                 value_text: text,
-                disabled: dur <= 0.0,
+                disabled: is_radio || dur <= 0.0,
                 class: "h-7!",
                 on_commit: ctl::seek_to,
             }

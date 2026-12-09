@@ -79,6 +79,12 @@ pub fn cancel() {
 }
 
 pub fn end_of_track() {
+    if super::controller::current_track()
+        .is_some_and(|t| crate::backend::provider::is_radio_id(&t.id))
+    {
+        crate::ui::toast(crate::i18n::t("radio.sleep_no_track_end"));
+        return;
+    }
     bump();
     *SLEEP.write() = Some(Sleep::EndOfTrack);
     *MINUTES_LEFT.write() = None;

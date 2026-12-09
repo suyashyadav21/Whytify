@@ -170,6 +170,47 @@ pub struct PlaylistItem {
     pub cover: Option<Cover>,
 }
 
+/// Snapshot of an Internet Radio station (from Radio Browser).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RadioStation {
+    pub stationuuid: String,
+    pub name: String,
+    pub url_resolved: String,
+    pub codec: String,
+    pub bitrate: u32,
+    pub country: String,
+    pub tags: String,
+    pub language: String,
+    pub votes: i64,
+}
+
+impl RadioStation {
+    pub fn track_id(&self) -> String {
+        format!("radio-{}", self.stationuuid)
+    }
+
+    pub fn to_track(&self) -> Track {
+        let subtitle = match (self.country.trim(), self.codec.trim()) {
+            ("", "") => "Radio".to_owned(),
+            (c, "") => c.to_owned(),
+            ("", codec) => codec.to_owned(),
+            (c, codec) if self.bitrate > 0 => format!("{c} · {codec} {}k", self.bitrate),
+            (c, codec) => format!("{c} · {codec}"),
+        };
+        Track {
+            id: self.track_id().into(),
+            title: self.name.trim().into(),
+            artists: vec![ArtistRef {
+                id: "".into(),
+                name: subtitle.into(),
+            }],
+            duration_ms: 0,
+            ..Default::default()
+        }
+    }
+}
+
 /// The cards of one discovery row; a row holds one kind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShelfItems {
