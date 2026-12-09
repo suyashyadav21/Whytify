@@ -60,6 +60,67 @@ pub fn position_tick() {
 pub const SKIP_WITHIN_SECS: f64 = 12.0;
 /// Real listening seconds required before a play is recorded (or half the track for short tracks).
 pub const PLAY_THRESHOLD_SECS: f64 = 30.0;
+/// Maximum real listening seconds required for a scrobble (half the track, capped at 4 minutes).
+pub const SCROBBLE_MAX_SECS: f64 = 240.0;
+pub const SCROBBLE_MIN_TRACK_SECS: f64 = 30.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ScrobbleTracker {
+    pub listen_secs: f64,
+    pub last_pos: Option<f64>,
+    pub playing: bool,
+    pub started_at: u64,
+    pub scrobbled: bool,
+}
+
+impl ScrobbleTracker {
+    pub fn reset(&mut self, started_at: u64) {
+        *self = Self {
+            started_at,
+            ..Self::default()
+        };
+    }
+
+    pub fn set_playing(&mut self, playing: bool) {
+        self.playing = playing;
+        if !playing {
+            self.last_pos = None;
+        }
+    }
+
+    pub fn on_seek(&mut self, new_pos: f64) {
+        self.last_pos = self.playing.then_some(new_pos);
+    }
+
+    pub fn threshold_secs(duration_secs: f64) -> f64 {
+        if duration_secs > 0.0 && duration_secs.is_finite() {
+            (duration_secs * 0.5).min(SCROBBLE_MAX_SECS)
+        } else {
+            SCROBBLE_MAX_SECS
+        }
+    }
+
+    /// Accumulate active playback time and return `Some(started_at)` once the scrobble threshold
+    /// is reached for a track >= 30 s.
+    pub fn on_tick(&mut self, pos: f64, duration_secs: f64) -> Option<u64> {
+        if !self.playing || self.scrobbled || duration_secs < SCROBBLE_MIN_TRACK_SECS {
+            return None;
+        }
+        if let Some(prev) = self.last_pos {
+            let delta = pos - prev;
+            if delta > 0.0 && delta <= 5.0 {
+                self.listen_secs += delta;
+            }
+        }
+        self.last_pos = Some(pos);
+        if self.listen_secs >= Self::threshold_secs(duration_secs) {
+            self.scrobbled = true;
+            Some(self.started_at)
+        } else {
+            None
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PlayTracker {
@@ -125,14 +186,29 @@ impl PlayTracker {
 }
 
 pub fn set_playing(playing: bool) {
-    with_core(|c| c.play_tracker.set_playing(playing));
+    with_core(|c| {
+        c.play_tracker.set_playing(playing);
+        c.scrobble_tracker.set_playing(playing);
+    });
 }
 
 pub fn on_play_tick(pos: f64, duration_secs: f64) {
-    if with_core(|c| c.play_tracker.on_tick(pos, duration_secs)) {
+    let (play_hit, scrobble_ts) = with_core(|c| {
+        (
+            c.play_tracker.on_tick(pos, duration_secs),
+            c.scrobble_tracker.on_tick(pos, duration_secs),
+        )
+    });
+    if play_hit {
         if let Some(track) = controller::current_track() {
             let now = library::now_ms();
             update_library(|lib| lib.record_play(&track, now));
+        }
+    }
+    if let Some(started_at) = scrobble_ts {
+        if let Some(track) = controller::current_track() {
+            let cfg = (*store::settings().get()).clone();
+            crate::backend::api::record_scrobble(&track, started_at, cfg);
         }
     }
 }
@@ -227,5 +303,53 @@ mod tests {
         for s in 6..=40 {
             assert!(!pt.on_tick(f64::from(s), 180.0));
         }
+    }
+
+    #[test]
+    fn scrobble_tracker_handles_half_and_4min_cap_seek_pause_and_repeat() {
+        let mut st = ScrobbleTracker::default();
+        st.reset(1_700_000_000);
+        st.set_playing(true);
+
+        // Short (<30 s) track never scrobbles.
+        for s in 0..=25 {
+            assert_eq!(st.on_tick(f64::from(s), 29.0), None);
+        }
+
+        // 180 s track requires 90 s (half).
+        st.reset(1_700_000_100);
+        st.set_playing(true);
+        for s in 0..=50 {
+            assert_eq!(st.on_tick(f64::from(s), 180.0), None);
+        }
+        // Seeking forward to 150 s does not add listen time.
+        st.on_seek(150.0);
+        assert_eq!(st.on_tick(150.0, 180.0), None);
+        // Pausing does not accumulate listen time.
+        st.set_playing(false);
+        assert_eq!(st.on_tick(160.0, 180.0), None);
+        st.set_playing(true);
+        // Listen 40 more seconds (150..=190 -> total 50 + 40 = 90 s) -> triggers scrobble!
+        let mut fired = None;
+        for s in 150..=195 {
+            if let Some(ts) = st.on_tick(f64::from(s), 180.0) {
+                fired = Some(ts);
+            }
+        }
+        assert_eq!(fired, Some(1_700_000_100));
+        // Does not double-fire for the same listen.
+        assert_eq!(st.on_tick(196.0, 180.0), None);
+
+        // Repeat resets tracker and allows scrobbling again.
+        st.reset(1_700_000_500);
+        st.set_playing(true);
+        let mut second = None;
+        for s in 0..=250 {
+            if let Some(ts) = st.on_tick(f64::from(s), 600.0) {
+                second = Some(ts);
+            }
+        }
+        // 600 s track caps threshold at 240 s (4 minutes).
+        assert_eq!(second, Some(1_700_000_500));
     }
 }

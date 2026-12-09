@@ -48,6 +48,10 @@ getrandom = "0.4"
 souvlaki = "0.9"
 symphonia = { version = "0.6", features = ["aac", "alac", "flac", "mp3", "ogg", "pcm", "vorbis", "wav", "isomp4", "mkv"] }
 ebur128 = "0.1"
+# OS keychain secret storage (Windows Credential Manager). MIT OR Apache-2.0.
+keyring = { version = "4.2", features = ["windows-native-keyring-store"] }
+# Last.fm API request signature MD5. MIT OR Apache-2.0.
+md-5 = "0.11"
 
 [profile.dev]
 debug = 0

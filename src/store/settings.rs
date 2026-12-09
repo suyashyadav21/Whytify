@@ -11,6 +11,28 @@ pub const ACCENT_IDS: [&str; 7] = [
 pub const DEFAULT_ACCENT: &str = "indigo";
 pub const CACHE_LIMIT_RANGE_MB: (u64, u64) = (64, 4096);
 pub const DEFAULT_CACHE_LIMIT_MB: u64 = 512;
+pub const DEFAULT_LB_URL: &str = "https://api.listenbrainz.org";
+
+fn default_lb_url() -> String {
+    DEFAULT_LB_URL.to_owned()
+}
+
+/// Validate a custom ListenBrainz server URL: HTTPS only, non-empty host, no embedded
+/// credentials, no query string, and no fragment.
+pub fn validate_lb_url(raw: &str) -> Result<String, &'static str> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    let url = reqwest::Url::parse(trimmed).map_err(|_| "scrobble.err.lb_url")?;
+    if url.scheme() != "https" || url.host_str().is_none_or(str::is_empty) {
+        return Err("scrobble.err.lb_url");
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err("scrobble.err.lb_url");
+    }
+    if url.fragment().is_some() || url.query().is_some() {
+        return Err("scrobble.err.lb_url");
+    }
+    Ok(trimmed.to_owned())
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -369,6 +391,21 @@ pub struct Settings {
     /// Back up local audio files into the data dir before overwriting tags (default on).
     #[serde(default = "yes", deserialize_with = "lenient_true")]
     pub tag_editor_backup: bool,
+    /// Enable ListenBrainz scrobbling (opt-in, off by default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub scrobble_lb_enabled: bool,
+    /// ListenBrainz server base URL (HTTPS only, default https://api.listenbrainz.org).
+    #[serde(default = "default_lb_url", deserialize_with = "lenient")]
+    pub scrobble_lb_url: String,
+    /// Enable Last.fm scrobbling (opt-in, off by default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub scrobble_lastfm_enabled: bool,
+    /// Send "now playing" updates to connected scrobbling services (default off).
+    #[serde(default, deserialize_with = "lenient")]
+    pub scrobble_now_playing: bool,
+    /// Strip common suffixes such as "(Official Video)" before scrobbling (default off).
+    #[serde(default, deserialize_with = "lenient")]
+    pub scrobble_clean_titles: bool,
     /// Show the current song as "Listening to" in Discord (opt-in; talks only to local Discord).
     #[serde(deserialize_with = "lenient")]
     pub discord_enabled: bool,
@@ -437,6 +474,11 @@ impl Default for Settings {
             fx_rg_preamp_db: 0,
             watched_folders: Vec::new(),
             tag_editor_backup: yes(),
+            scrobble_lb_enabled: false,
+            scrobble_lb_url: default_lb_url(),
+            scrobble_lastfm_enabled: false,
+            scrobble_now_playing: false,
+            scrobble_clean_titles: false,
             discord_enabled: false,
             discord_app_id: String::new(),
             provider_audius: false,
@@ -484,6 +526,11 @@ pub enum SettingsChange {
     FxRgPreampDb(i8),
     WatchedFolders(Vec<String>),
     TagEditorBackup(bool),
+    ScrobbleLbEnabled(bool),
+    ScrobbleLbUrl(String),
+    ScrobbleLastfmEnabled(bool),
+    ScrobbleNowPlaying(bool),
+    ScrobbleCleanTitles(bool),
     DiscordEnabled(bool),
     DiscordAppId(String),
     ProviderAudius(bool),
@@ -537,6 +584,13 @@ impl Settings {
             }
             SettingsChange::WatchedFolders(v) => next.watched_folders = v,
             SettingsChange::TagEditorBackup(v) => next.tag_editor_backup = v,
+            SettingsChange::ScrobbleLbEnabled(v) => next.scrobble_lb_enabled = v,
+            SettingsChange::ScrobbleLbUrl(v) => {
+                next.scrobble_lb_url = validate_lb_url(&v).unwrap_or_else(|_| default_lb_url());
+            }
+            SettingsChange::ScrobbleLastfmEnabled(v) => next.scrobble_lastfm_enabled = v,
+            SettingsChange::ScrobbleNowPlaying(v) => next.scrobble_now_playing = v,
+            SettingsChange::ScrobbleCleanTitles(v) => next.scrobble_clean_titles = v,
             SettingsChange::DiscordEnabled(v) => next.discord_enabled = v,
             SettingsChange::DiscordAppId(v) => {
                 next.discord_app_id = v.trim().chars().take(64).collect();
@@ -623,7 +677,7 @@ fn sanitize_peq_presets(presets: Vec<PeqPreset>) -> Vec<PeqPreset> {
 
 impl Versioned for Settings {
     const FILE: &'static str = "settings.json";
-    const VERSION: u32 = 9;
+    const VERSION: u32 = 10;
 
     /// v0 files used `lang` (a code), `dark` (bool) and `cache_mb`.
     /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo`;
@@ -680,6 +734,17 @@ impl Versioned for Settings {
         if from <= 8 {
             o.entry("tag_editor_backup").or_insert(Value::Bool(true));
         }
+        if from <= 9 {
+            o.entry("scrobble_lb_enabled").or_insert(Value::Bool(false));
+            o.entry("scrobble_lb_url")
+                .or_insert(Value::String(default_lb_url()));
+            o.entry("scrobble_lastfm_enabled")
+                .or_insert(Value::Bool(false));
+            o.entry("scrobble_now_playing")
+                .or_insert(Value::Bool(false));
+            o.entry("scrobble_clean_titles")
+                .or_insert(Value::Bool(false));
+        }
         doc
     }
 
@@ -707,6 +772,9 @@ impl Versioned for Settings {
             self.user_css.truncate(end);
         }
         self.custom = self.custom.sanitize();
+        if validate_lb_url(&self.scrobble_lb_url).is_err() {
+            self.scrobble_lb_url = default_lb_url();
+        }
         self
     }
 }
@@ -1064,6 +1132,29 @@ mod tests {
         let s = Store::<Settings>::open(&d).get();
         assert!(s.tag_editor_backup);
         assert_eq!(s.watched_folders, vec!["C:\\Music"]);
+    }
+
+    #[test]
+    fn v9_settings_migrates_to_v10_with_scrobbling_off() {
+        let d = dir();
+        std::fs::write(
+            d.join("settings.json"),
+            br#"{"version":9,"tag_editor_backup":true}"#,
+        )
+        .unwrap();
+        let s = Store::<Settings>::open(&d).get();
+        assert!(!s.scrobble_lb_enabled);
+        assert!(!s.scrobble_lastfm_enabled);
+        assert!(!s.scrobble_now_playing);
+        assert!(!s.scrobble_clean_titles);
+        assert_eq!(s.scrobble_lb_url, "https://api.listenbrainz.org");
+        assert!(validate_lb_url("http://api.listenbrainz.org").is_err());
+        assert!(validate_lb_url("https://user:pass@api.listenbrainz.org").is_err());
+        assert!(validate_lb_url("https://api.listenbrainz.org/#frag").is_err());
+        assert_eq!(
+            validate_lb_url("https://custom.lb.example/").unwrap(),
+            "https://custom.lb.example"
+        );
     }
 }
 

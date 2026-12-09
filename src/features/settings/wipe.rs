@@ -140,6 +140,7 @@ pub fn quiesce() {
     crate::player::controller::pause();
     crate::player::controller::clear_queue();
     crate::store::halt_all();
+    crate::backend::secrets::wipe_all();
 }
 
 /// The word the user types to confirm; it names the app, not an action, so it is the same in
@@ -176,6 +177,7 @@ mod tests {
             "home_mixes.json",
             "local-files.json",
             "watched-stamps.json",
+            "scrobble-queue.json",
             "library.json.corrupt-123",
             "library.json.v2.bak",
             "library.json.quarantine-5.json",
@@ -201,7 +203,7 @@ mod tests {
         touch(&d.join("cache/notes.txt"));
 
         let r = wipe_own_data(&d).expect("wipe");
-        assert_eq!(r.deleted, 19);
+        assert_eq!(r.deleted, 20);
         assert!(r.locked.is_empty());
         for gone in [
             "settings.json",
@@ -209,6 +211,7 @@ mod tests {
             "last-queue.json",
             "home_mixes.json",
             "watched-stamps.json",
+            "scrobble-queue.json",
             "crash.log",
             "tag-backups",
         ] {

@@ -85,6 +85,7 @@ pub fn Shell() -> Element {
             ))
             .await;
             crate::features::settings::watched::run_watched_scan_ui(true);
+            crate::backend::api::flush_scrobbles((*crate::store::settings().get()).clone());
         });
     });
     let nav = navigator();

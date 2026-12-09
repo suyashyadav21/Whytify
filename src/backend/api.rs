@@ -34,6 +34,7 @@ struct Backend {
     fallback_cache: super::fallback::FallbackCache,
     health: super::health::ProviderHealth,
     loudness: super::loudness::LoudnessCache,
+    scrobble: super::scrobble::ScrobbleServiceHandle,
     root: PathBuf,
 }
 
@@ -75,6 +76,7 @@ pub fn init() -> ApiResult<()> {
         Arc::new(ArchiveProvider::default()),
     ]);
     let loudness = super::loudness::LoudnessCache::open(&root);
+    let scrobble = super::scrobble::ScrobbleServiceHandle::open(&root);
     let backend = Backend {
         rt,
         catalog,
@@ -83,6 +85,7 @@ pub fn init() -> ApiResult<()> {
         fallback_cache: super::fallback::FallbackCache::new(),
         health,
         loudness,
+        scrobble,
         root,
     };
     if BACKEND.set(backend).is_ok() {
@@ -590,6 +593,94 @@ pub async fn save_local_tags(
     .map_err(|e| super::tag_editor::TagEditorError::Io(e.to_string()))??;
     track.id = tid.into();
     Ok(track)
+}
+
+pub fn scrobble_status() -> super::scrobble::ScrobbleUiStatus {
+    match backend_ref() {
+        Ok(b) => b.scrobble.status(),
+        Err(_) => super::scrobble::ScrobbleUiStatus::default(),
+    }
+}
+
+pub fn record_scrobble(track: &Track, started_at: u64, settings: crate::store::Settings) {
+    let Ok(b) = backend_ref() else {
+        return;
+    };
+    let Some(meta) = super::scrobble::ScrobbleMeta::from_track(
+        track,
+        started_at,
+        settings.scrobble_clean_titles,
+    ) else {
+        return;
+    };
+    b.scrobble.enqueue(&meta, &settings);
+    let sc = b.scrobble.clone();
+    b.rt.spawn(async move {
+        sc.flush(&settings).await;
+    });
+}
+
+pub fn notify_scrobble_now_playing(track: &Track, settings: crate::store::Settings) {
+    let Ok(b) = backend_ref() else {
+        return;
+    };
+    let Some(meta) = super::scrobble::ScrobbleMeta::from_track(
+        track,
+        super::scrobble::now_secs(),
+        settings.scrobble_clean_titles,
+    ) else {
+        return;
+    };
+    let sc = b.scrobble.clone();
+    b.rt.spawn(async move {
+        sc.send_now_playing(&meta, &settings).await;
+    });
+}
+
+pub fn flush_scrobbles(settings: crate::store::Settings) {
+    let Ok(b) = backend_ref() else {
+        return;
+    };
+    let sc = b.scrobble.clone();
+    b.rt.spawn(async move {
+        sc.flush(&settings).await;
+    });
+}
+
+pub fn disconnect_scrobble(service: super::scrobble::ScrobbleService) {
+    if let Ok(b) = backend_ref() {
+        b.scrobble.disconnect(service);
+    }
+}
+
+pub async fn validate_listenbrainz(base_url: String, token: String) -> Result<String, String> {
+    let b = backend_ref().map_err(|_| "Backend not ready".to_owned())?;
+    let sc = b.scrobble.clone();
+    run(async move { sc.validate_lb(&base_url, &token).await })
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+pub async fn lfm_start_auth(api_key: String) -> Result<String, String> {
+    let b = backend_ref().map_err(|_| "Backend not ready".to_owned())?;
+    let sc = b.scrobble.clone();
+    run(async move { sc.lfm_get_token(&api_key).await })
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+pub async fn lfm_finish_auth(
+    api_key: String,
+    api_secret: String,
+    token: String,
+) -> Result<String, String> {
+    let b = backend_ref().map_err(|_| "Backend not ready".to_owned())?;
+    let sc = b.scrobble.clone();
+    let (sk, name) = run(async move { sc.lfm_get_session(&api_key, &api_secret, &token).await })
+        .await
+        .map_err(|e| e.to_string())??;
+    super::secrets::set(super::secrets::LFM_SESSION_KEY, &sk)?;
+    Ok(name)
 }
 
 /// Read ReplayGain tags or cached loudness for a local track; optionally schedules background

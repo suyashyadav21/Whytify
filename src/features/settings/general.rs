@@ -228,6 +228,7 @@ pub fn General(settings: Arc<Settings>, on_change: EventHandler<SettingsChange>)
         DiscordCard { settings: settings.clone(), on_change }
         JamendoCard { settings: settings.clone(), on_change }
         SpotifyCard { settings: settings.clone(), on_change }
+        super::scrobble::ScrobbleCards { settings: settings.clone(), on_change }
         ProviderHealthCard {}
     }
 }

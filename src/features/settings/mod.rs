@@ -11,6 +11,7 @@ mod integrations;
 mod playback;
 mod privacy;
 mod rows;
+mod scrobble;
 mod shortcuts;
 mod storage;
 mod user_css;

@@ -77,6 +77,7 @@ pub(super) struct Core {
     /// Position to start from when a restored (not yet loaded) queue is played.
     pub resume_secs: f64,
     pub play_tracker: super::session::PlayTracker,
+    pub scrobble_tracker: super::session::ScrobbleTracker,
     pub last_persist_ms: u64,
     pub persist_token: u64,
     /// The last song finished and nothing followed; cleared once audio plays again.
@@ -321,9 +322,17 @@ pub fn previous() {
 fn restart() {
     match policy::restart_plan(with_core(|c| c.loaded), current_track().is_some()) {
         policy::Restart::Seek => {
-            with_core(|c| c.play_tracker.reset());
+            with_core(|c| {
+                c.play_tracker.reset();
+                c.scrobble_tracker
+                    .reset(crate::backend::scrobble::now_secs());
+            });
             seek_to(0.0);
             engine::play();
+            if let Some(tr) = current_track() {
+                let cfg = (*crate::store::settings().get()).clone();
+                crate::backend::api::notify_scrobble_now_playing(&tr, cfg);
+            }
         }
         policy::Restart::Reload => start_current(0.0, true),
         policy::Restart::Nothing => {}
@@ -345,7 +354,10 @@ pub fn play_uid(uid: u64) {
 
 pub fn seek_to(seconds: f64) {
     let target = engine::seek_target(seconds, 0.0, display_duration());
-    with_core(|c| c.play_tracker.on_seek(target));
+    with_core(|c| {
+        c.play_tracker.on_seek(target);
+        c.scrobble_tracker.on_seek(target);
+    });
     *POSITION.write() = target;
     if with_core(|c| c.loaded) {
         engine::seek(target);

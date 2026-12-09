@@ -23,6 +23,8 @@ mod palette_net;
 pub mod provider;
 pub mod providers;
 mod proxy;
+pub mod scrobble;
+pub mod secrets;
 pub mod share;
 pub mod soundcloud;
 pub mod spotify_account;

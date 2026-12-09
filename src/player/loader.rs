@@ -25,6 +25,8 @@ pub(super) fn start_current(start_secs: f64, autoplay: bool) {
         c.loaded = false;
         c.retried = false;
         c.play_tracker.reset();
+        c.scrobble_tracker
+            .reset(crate::backend::scrobble::now_secs());
         c.resume_secs = 0.0;
         c.ended = false;
         c.generation
@@ -79,6 +81,9 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
             };
             super::effects::set_track_loudness(loudness);
             engine::load(generation, &stream.url, start, autoplay);
+            if autoplay {
+                api::notify_scrobble_now_playing(&track, (*store::settings().get()).clone());
+            }
             if !autoplay {
                 set_status(Status::Paused);
             }
