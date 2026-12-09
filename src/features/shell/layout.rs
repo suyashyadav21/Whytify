@@ -86,6 +86,13 @@ pub fn Shell() -> Element {
             .await;
             crate::features::settings::watched::run_watched_scan_ui(true);
             crate::backend::api::flush_scrobbles((*crate::store::settings().get()).clone());
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                let cfg = (*crate::store::settings().get()).clone();
+                if cfg.scrobble_lb_enabled || cfg.scrobble_lastfm_enabled {
+                    crate::backend::api::flush_scrobbles(cfg);
+                }
+            }
         });
     });
     let nav = navigator();

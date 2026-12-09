@@ -641,6 +641,12 @@ pub fn flush_scrobbles(settings: crate::store::Settings) {
     let Ok(b) = backend_ref() else {
         return;
     };
+    if !b
+        .scrobble
+        .has_due_items_at(&settings, super::scrobble::now_secs())
+    {
+        return;
+    }
     let sc = b.scrobble.clone();
     b.rt.spawn(async move {
         sc.flush(&settings).await;

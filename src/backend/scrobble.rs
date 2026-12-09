@@ -598,14 +598,47 @@ impl ScrobbleServiceHandle {
         Ok((sk, name))
     }
 
-    pub async fn flush(&self, settings: &Settings) {
-        let _guard = self.flush_lock.lock().await;
-        self.flush_service(ScrobbleService::ListenBrainz, settings)
-            .await;
-        self.flush_service(ScrobbleService::LastFm, settings).await;
+    /// Returns `true` if at least one queued scrobble is ready to send at `now_secs` for an
+    /// enabled, connected service that is not paused for reconnect.
+    pub fn has_due_items_at(&self, settings: &Settings, now_secs: u64) -> bool {
+        let lb_ok = settings.scrobble_lb_enabled && secrets::get(secrets::LB_TOKEN).is_some();
+        let lfm_ok = settings.scrobble_lastfm_enabled
+            && secrets::get(secrets::LFM_API_KEY).is_some()
+            && secrets::get(secrets::LFM_API_SECRET).is_some()
+            && secrets::get(secrets::LFM_SESSION_KEY).is_some();
+        let st = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        Self::queue_has_due(&st, lb_ok, lfm_ok, now_secs)
     }
 
-    async fn flush_service(&self, service: ScrobbleService, settings: &Settings) {
+    pub fn queue_has_due(
+        st: &QueueState,
+        lb_active: bool,
+        lfm_active: bool,
+        now_secs: u64,
+    ) -> bool {
+        st.items.iter().any(|it| match it.service {
+            ScrobbleService::ListenBrainz => {
+                lb_active && !st.lb_needs_reconnect && it.next_attempt_secs <= now_secs
+            }
+            ScrobbleService::LastFm => {
+                lfm_active && !st.lfm_needs_reconnect && it.next_attempt_secs <= now_secs
+            }
+        })
+    }
+
+    pub async fn flush(&self, settings: &Settings) {
+        self.flush_at(settings, now_secs()).await;
+    }
+
+    pub async fn flush_at(&self, settings: &Settings, now: u64) {
+        let _guard = self.flush_lock.lock().await;
+        self.flush_service(ScrobbleService::ListenBrainz, settings, now)
+            .await;
+        self.flush_service(ScrobbleService::LastFm, settings, now)
+            .await;
+    }
+
+    async fn flush_service(&self, service: ScrobbleService, settings: &Settings, now: u64) {
         let enabled = match service {
             ScrobbleService::ListenBrainz => settings.scrobble_lb_enabled,
             ScrobbleService::LastFm => settings.scrobble_lastfm_enabled,
@@ -613,7 +646,6 @@ impl ScrobbleServiceHandle {
         if !enabled {
             return;
         }
-        let now = now_secs();
         let batch: Vec<QueuedScrobble> = {
             let mut st = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             if service == ScrobbleService::LastFm && st.prune_expired_lastfm(now) > 0 {
@@ -977,5 +1009,71 @@ mod tests {
         assert_eq!(backoff_secs(1), 10);
         assert_eq!(backoff_secs(2), 20);
         assert_eq!(backoff_secs(20), 1800);
+    }
+
+    #[test]
+    fn periodic_flush_due_respects_backoff_paused_disabled_and_needs_reconnect() {
+        let mut q = QueueState::default();
+        q.push_if_new(
+            ScrobbleService::LastFm,
+            ScrobbleMeta {
+                artist: "Artist".into(),
+                title: "Song".into(),
+                album: None,
+                duration_secs: 180,
+                started_at: 10_000,
+            },
+        );
+        // Simulate retryable backoff until t = 10_060.
+        q.items[0].attempts = 1;
+        q.items[0].next_attempt_secs = 10_060;
+
+        // Before backoff expires -> not due.
+        assert!(!ScrobbleServiceHandle::queue_has_due(
+            &q, false, true, 10_030
+        ));
+        // When disabled/paused -> not due, and item stays in queue.
+        assert!(!ScrobbleServiceHandle::queue_has_due(
+            &q, false, false, 10_070
+        ));
+        assert_eq!(q.count_for(ScrobbleService::LastFm), 1);
+        // When needs_reconnect -> not due, and item stays in queue.
+        q.lfm_needs_reconnect = true;
+        assert!(!ScrobbleServiceHandle::queue_has_due(
+            &q, false, true, 10_070
+        ));
+        assert_eq!(q.count_for(ScrobbleService::LastFm), 1);
+        // After reconnecting & backoff elapsed -> due again.
+        q.lfm_needs_reconnect = false;
+        assert!(ScrobbleServiceHandle::queue_has_due(
+            &q, false, true, 10_070
+        ));
+        // If > 14 days elapse before reconnect, Last.fm item is dropped & counted.
+        let expired = q.prune_expired_lastfm(10_000 + LFM_MAX_AGE_SECS + 1);
+        assert_eq!(expired, 1);
+        assert_eq!(q.lfm_dropped, 1);
+        assert_eq!(q.count_for(ScrobbleService::LastFm), 0);
+    }
+
+    #[test]
+    fn distinctive_secret_never_appears_in_settings_queue_backup_or_errors() {
+        let fake_secret = "WHYTIFY_FAKE_SECRET_987654321";
+        let settings = Settings::default();
+        let lib = crate::store::Library::default();
+        let settings_json = serde_json::to_string(&settings).unwrap();
+        let queue_json = serde_json::to_string(&QueueState::default()).unwrap();
+        let backup_json =
+            serde_json::to_string(&crate::store::backup::to_backup(&settings, &lib, 1234)).unwrap();
+        let raw_err = format!(
+            "POST https://ws.audioscrobbler.com/2.0/?api_key={fake_secret} token={fake_secret}"
+        );
+        let sanitized = secrets::redact_error(&raw_err, &[fake_secret]);
+        let lfm_err = classify_lfm_error(9, &raw_err, &[fake_secret]);
+
+        assert!(!settings_json.contains(fake_secret));
+        assert!(!queue_json.contains(fake_secret));
+        assert!(!backup_json.contains(fake_secret));
+        assert!(!sanitized.contains(fake_secret));
+        assert!(!format!("{lfm_err:?}").contains(fake_secret));
     }
 }

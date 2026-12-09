@@ -225,6 +225,7 @@ pub fn General(settings: Arc<Settings>, on_change: EventHandler<SettingsChange>)
                 on_change: move |v| on_change.call(SettingsChange::ArchiveRequireLicense(v)),
             }
         }
+        h3 { class: "mb-2 mt-6 text-base font-semibold text-fg", "Integrations & Scrobbling" }
         DiscordCard { settings: settings.clone(), on_change }
         JamendoCard { settings: settings.clone(), on_change }
         SpotifyCard { settings: settings.clone(), on_change }
