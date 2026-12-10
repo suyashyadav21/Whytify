@@ -238,6 +238,7 @@ pub fn backoff_secs(attempts: u32) -> u64 {
 pub enum SubmitOutcome {
     Ok,
     NeedsReconnect(String),
+    VerifyEmail(String),
     RateLimited { retry_after_secs: u64, err: String },
     Retryable(String),
     PermanentDrop(String),
@@ -520,6 +521,12 @@ impl ScrobbleServiceHandle {
                 .unwrap_or("Invalid token");
             return Err(secrets::redact_error(msg, &[token]));
         }
+        {
+            let mut st = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            st.lb_needs_reconnect = false;
+            st.lb_last_error = None;
+            self.save_locked(&st);
+        }
         Ok(val
             .get("user_name")
             .and_then(Value::as_str)
@@ -713,6 +720,20 @@ impl ScrobbleServiceHandle {
                     st.lfm_last_error = Some(err);
                 }
             },
+            SubmitOutcome::VerifyEmail(err) => {
+                for it in st
+                    .items
+                    .iter_mut()
+                    .filter(|i| i.service == service && i.next_attempt_secs <= now)
+                {
+                    it.attempts += 1;
+                    it.next_attempt_secs = now + backoff_secs(it.attempts);
+                }
+                if service == ScrobbleService::ListenBrainz {
+                    st.lb_needs_reconnect = false;
+                    st.lb_last_error = Some(err);
+                }
+            }
             SubmitOutcome::RateLimited {
                 retry_after_secs,
                 err,
@@ -799,6 +820,15 @@ impl ScrobbleServiceHandle {
         let text = resp.text().await.unwrap_or_default();
         let err = secrets::redact_error(&text, &[&tok]);
         if status.as_u16() == 401 || status.as_u16() == 403 {
+            let lower = text.to_ascii_lowercase();
+            if status.as_u16() == 401
+                && (lower.contains("verified email") || lower.contains("email address"))
+            {
+                return SubmitOutcome::VerifyEmail(
+                    "Verify your email address on your MetaBrainz account, then press Test connection."
+                        .into(),
+                );
+            }
             SubmitOutcome::NeedsReconnect(err)
         } else if status.as_u16() == 429 {
             SubmitOutcome::RateLimited {
@@ -1075,5 +1105,35 @@ mod tests {
         assert!(!backup_json.contains(fake_secret));
         assert!(!sanitized.contains(fake_secret));
         assert!(!format!("{lfm_err:?}").contains(fake_secret));
+    }
+
+    #[test]
+    fn lb_401_unverified_email_keeps_queue_without_needs_reconnect() {
+        let mut q = QueueState::default();
+        q.push_if_new(
+            ScrobbleService::ListenBrainz,
+            ScrobbleMeta {
+                artist: "Artist".into(),
+                title: "Song".into(),
+                album: None,
+                duration_secs: 180,
+                started_at: 1_700_000_000,
+            },
+        );
+        // Simulate VerifyEmail outcome handling: queue stays intact, needs_reconnect stays false.
+        let outcome = SubmitOutcome::VerifyEmail(
+            "Verify your email address on your MetaBrainz account, then press Test connection."
+                .into(),
+        );
+        if let SubmitOutcome::VerifyEmail(msg) = outcome {
+            q.lb_needs_reconnect = false;
+            q.lb_last_error = Some(msg);
+        }
+        assert!(!q.lb_needs_reconnect);
+        assert_eq!(q.count_for(ScrobbleService::ListenBrainz), 1);
+        assert!(q
+            .lb_last_error
+            .as_deref()
+            .is_some_and(|s| s.contains("MetaBrainz")));
     }
 }

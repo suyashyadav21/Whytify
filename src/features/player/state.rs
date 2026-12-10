@@ -83,10 +83,14 @@ pub fn toggle_like_current() {
 }
 
 pub fn is_current_liked() -> bool {
-    ctl::QUEUE
-        .read()
-        .current()
-        .is_some_and(|e| library().is_liked(&e.track.id))
+    ctl::QUEUE.read().current().is_some_and(|e| {
+        if let Some(uuid) = e.track.id.strip_prefix("radio-") {
+            if crate::backend::provider::is_radio_id(&e.track.id) {
+                return library().is_radio_favorite(uuid);
+            }
+        }
+        library().is_liked(&e.track.id)
+    })
 }
 
 /// Apply a global shortcut. Escape and search focus belong to the shell.

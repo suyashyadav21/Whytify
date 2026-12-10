@@ -14,6 +14,9 @@ use crate::model::Track;
 use crate::store;
 use crate::ui::{toast, toast_error};
 
+pub static UNAVAILABLE_RADIO: GlobalSignal<std::collections::HashSet<String>> =
+    Signal::global(std::collections::HashSet::new);
+
 /// Load the current queue entry into the engine and (optionally) start it.
 pub(super) fn start_current(start_secs: f64, autoplay: bool) {
     let Some(track) = current_track() else {
@@ -38,6 +41,8 @@ pub(super) fn start_current(start_secs: f64, autoplay: bool) {
 }
 
 async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fresh: bool) {
+    #[cfg(debug_assertions)]
+    let started_at = std::time::Instant::now();
     if track.is_local() && store::library().get().is_missing_local(track.id.as_str()) {
         with_core(|c| c.retried = true);
         on_failure(generation, &track, start, t("watched.missing_play_error"));
@@ -66,6 +71,15 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
     match result {
         Ok(stream) => {
             with_core(|c| c.loaded = true);
+            if crate::backend::provider::is_radio_id(&track.id) {
+                UNAVAILABLE_RADIO.write().remove(track.id.as_str());
+                #[cfg(debug_assertions)]
+                eprintln!(
+                    "[radio] time-to-stream-url for {}: {} ms",
+                    track.id,
+                    started_at.elapsed().as_millis()
+                );
+            }
             if let Some(via) = stream.via.as_deref() {
                 if with_core(|c| take_fallback_toast(c, generation)) {
                     toast(t_args("player.playing_via", &[("source", via)]));
@@ -137,6 +151,9 @@ pub(super) fn on_failure(generation: u64, track: &Track, start: f64, detail: Str
     toast_error(msg);
     // The source that just failed is dead: a "restart" of this song (repeat-one) must reload it.
     mark_source_dead();
+    if crate::backend::provider::is_radio_id(&track.id) {
+        UNAVAILABLE_RADIO.write().insert(track.id.to_string());
+    }
     if skipping {
         // Not `auto`: repeat-one would reload the same dead song.
         advance(false);

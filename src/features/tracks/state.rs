@@ -29,11 +29,72 @@ pub fn update_library(f: impl FnOnce(&Library) -> Library) {
     *LIBRARY_REV.write() += 1;
 }
 
+pub fn apply_toggle_like(
+    lib: &Library,
+    track: &Track,
+    radio_station: Option<&crate::model::RadioStation>,
+) -> Library {
+    if crate::backend::provider::is_radio_id(&track.id) {
+        if let Some(st) = radio_station {
+            return lib.toggle_radio_favorite(st);
+        }
+        if let Some(uuid) = track.id.strip_prefix("radio-") {
+            if let Some(existing) = lib
+                .radio_favorites
+                .iter()
+                .find(|s| s.stationuuid == uuid)
+                .cloned()
+            {
+                return lib.toggle_radio_favorite(&existing);
+            }
+        }
+        return lib.clone();
+    }
+    if crate::backend::provider::is_non_music_id(&track.id) {
+        return lib.clone();
+    }
+    lib.toggle_like(track)
+}
+
 pub fn toggle_like(track: &Track) {
-    update_library(|lib| lib.toggle_like(track));
+    let station = if crate::backend::provider::is_radio_id(&track.id) {
+        crate::backend::api::radio_station_by_id(&track.id)
+    } else {
+        None
+    };
+    update_library(|lib| apply_toggle_like(lib, track, station.as_ref()));
 }
 
 /// Remember a search term (most recent first).
 pub fn remember_search(term: &str) {
     update_library(|lib| lib.remember_search(term));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::RadioStation;
+
+    #[test]
+    fn toggle_like_never_adds_radio_or_podcast_to_liked() {
+        let lib = Library::default();
+        let station = RadioStation {
+            stationuuid: "550e8400-e29b-41d4-a716-446655440000".into(),
+            name: "Jazz FM".into(),
+            url_resolved: "https://stream.example.org/jazz.mp3".into(),
+            ..Default::default()
+        };
+        let radio_track = station.to_track();
+        let after_radio = apply_toggle_like(&lib, &radio_track, Some(&station));
+        assert!(after_radio.liked.is_empty());
+        assert_eq!(after_radio.radio_favorites.len(), 1);
+
+        let pod_track = Track {
+            id: "pod-0123456789abcdef".into(),
+            title: "Episode 1".into(),
+            ..Default::default()
+        };
+        let after_pod = apply_toggle_like(&after_radio, &pod_track, None);
+        assert!(after_pod.liked.is_empty());
+    }
 }

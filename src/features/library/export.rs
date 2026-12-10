@@ -87,6 +87,9 @@ pub fn format_m3u8(playlist: &Playlist, resolve_local: impl Fn(&str) -> Option<P
     let mut out = String::from("#EXTM3U\n");
     out.push_str(&format!("#PLAYLIST:{}\n", clean_extinf(&playlist.name)));
     for t in &playlist.tracks {
+        if crate::backend::provider::is_non_music_id(t.id.as_ref()) {
+            continue;
+        }
         let secs = if t.duration_ms > 0 {
             (t.duration_ms / 1000) as i64
         } else {
@@ -134,6 +137,9 @@ fn format_duration(ms: u64) -> String {
 pub fn format_csv(playlist: &Playlist, resolve_local: impl Fn(&str) -> Option<PathBuf>) -> String {
     let mut out = String::from("\u{FEFF}title,artist,album,duration,source,id,url\r\n");
     for t in &playlist.tracks {
+        if crate::backend::provider::is_non_music_id(t.id.as_ref()) {
+            continue;
+        }
         let artist = t.artists_label();
         let album = t
             .album
@@ -290,5 +296,26 @@ mod tests {
         // Non-Latin title and local path preserved.
         assert!(out.contains("東京ドライブ"));
         assert!(out.contains(r"C:\Music\東京.flac"));
+    }
+
+    #[test]
+    fn exports_skip_radio_and_podcasts() {
+        let mut pl = sample_playlist();
+        pl.tracks.push(Track {
+            id: "radio-123e4567-e89b-12d3-a456-426614174000".into(),
+            title: "Live FM".into(),
+            ..Default::default()
+        });
+        pl.tracks.push(Track {
+            id: "pod-0123456789abcdef".into(),
+            title: "Episode 1".into(),
+            ..Default::default()
+        });
+        let m3u8 = format_m3u8(&pl, |_| None);
+        let csv = format_csv(&pl, |_| None);
+        assert!(!m3u8.contains("Live FM"));
+        assert!(!m3u8.contains("Episode 1"));
+        assert!(!csv.contains("Live FM"));
+        assert!(!csv.contains("Episode 1"));
     }
 }

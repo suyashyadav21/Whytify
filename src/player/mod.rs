@@ -9,6 +9,7 @@ pub mod effects;
 pub mod engine;
 mod events;
 mod loader;
+pub use loader::UNAVAILABLE_RADIO;
 pub mod media_keys;
 pub mod policy;
 mod queue_edit;

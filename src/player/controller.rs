@@ -254,16 +254,20 @@ fn add_tracks(tracks: &[Track], next: bool) {
 
 /// Toggle play/pause of the current track.
 pub fn toggle_pause() {
-    if current_track().is_none() {
+    let Some(track) = current_track() else {
         return;
-    }
+    };
+    let is_radio = crate::backend::provider::is_radio_id(&track.id);
     let (loaded, resume) = with_core(|c| (c.loaded, c.resume_secs));
     let status = *STATUS.peek();
     let position = *POSITION.peek();
     match status {
         Status::Playing | Status::Buffering => pause(),
+        Status::Paused if is_radio => start_current(0.0, true),
         Status::Paused if loaded => engine::play(),
-        Status::Paused | Status::Idle => start_current(resume.max(position), true),
+        Status::Paused | Status::Idle => {
+            start_current(if is_radio { 0.0 } else { resume.max(position) }, true)
+        }
         Status::Loading | Status::FindingSimilar => {}
     }
 }

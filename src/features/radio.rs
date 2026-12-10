@@ -7,11 +7,24 @@ use crate::features::shell::pages::Page;
 use crate::features::tracks::state::{library, update_library};
 use crate::i18n::{t, t_args};
 use crate::model::{RadioStation, Track};
-use crate::player::controller as ctl;
+use crate::player::{
+    controller::{self as ctl, Status, QUEUE, STATUS},
+    UNAVAILABLE_RADIO,
+};
 use crate::store::{self, SettingsChange};
 use crate::ui::{
     toast_error, Button, ButtonVariant, EmptyState, IconButton, IconButtonSize, Spinner, TextInput,
+    TooltipSide,
 };
+
+/// Heart button visual state for a radio station (`(pressed, filled, class)`).
+pub fn heart_props(is_fav: bool) -> (Option<bool>, bool, &'static str) {
+    if is_fav {
+        (Some(true), true, "text-accent-text")
+    } else {
+        (Some(false), false, "text-muted")
+    }
+}
 
 #[component]
 pub fn RadioPage() -> Element {
@@ -154,12 +167,27 @@ pub fn RadioPage() -> Element {
                     text: t("radio.empty.body"),
                 }
             } else {
-                div { class: "divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface-1",
+                {
+                    let current_id = QUEUE.read().current().map(|e| e.track.id.to_string());
+                    let is_connecting_status = STATUS() == Status::Loading;
+                    let unavailable = UNAVAILABLE_RADIO.read().clone();
+                    rsx! {
+                        div { class: "divide-y divide-line rounded-xl border border-line bg-surface-1",
                     for (idx, st) in showing.iter().enumerate() {
                         {
                             let list_for_play = showing.clone();
                             let st_fav = st.clone();
                             let is_fav = library().is_radio_favorite(&st.stationuuid);
+                            let (heart_pressed, heart_filled, heart_cls) = heart_props(is_fav);
+                            let track_id = format!("radio-{}", st.stationuuid);
+                            let is_connecting = is_connecting_status
+                                && current_id.as_deref() == Some(track_id.as_str());
+                            let is_unavailable = unavailable.contains(&track_id);
+                            let tooltip_side = if idx == 0 {
+                                TooltipSide::Bottom
+                            } else {
+                                TooltipSide::Top
+                            };
                             let meta = [
                                 st.country.as_str(),
                                 st.codec.as_str(),
@@ -178,7 +206,20 @@ pub fn RadioPage() -> Element {
                                     key: "{st.stationuuid}",
                                     class: "flex items-center justify-between gap-3 px-4 py-3 hover:bg-hover",
                                     div { class: "min-w-0 flex-1",
-                                        p { class: "truncate text-sm font-semibold text-fg", "{st.name}" }
+                                        div { class: "flex items-center gap-2",
+                                            p { class: "truncate text-sm font-semibold text-fg", "{st.name}" }
+                                            if is_unavailable {
+                                                span { class: "rounded bg-danger/15 px-1.5 py-0.5 text-[11px] font-medium text-danger",
+                                                    {t("radio.unavailable")}
+                                                }
+                                            }
+                                            if is_connecting {
+                                                span { class: "flex items-center gap-1 rounded bg-accent/15 px-1.5 py-0.5 text-[11px] font-medium text-accent-text",
+                                                    Spinner {}
+                                                    {t("radio.connecting")}
+                                                }
+                                            }
+                                        }
                                         p { class: "truncate text-xs text-muted",
                                             "{meta}{bitrate}"
                                             if !st.tags.is_empty() {
@@ -191,14 +232,21 @@ pub fn RadioPage() -> Element {
                                             icon: "heart",
                                             label: if is_fav { t("radio.unfavorite") } else { t("radio.favorite") },
                                             size: IconButtonSize::Sm,
-                                            class: if is_fav { "text-accent-text" } else { "text-muted" },
+                                            pressed: heart_pressed,
+                                            filled: heart_filled,
+                                            tooltip_side,
+                                            class: heart_cls,
                                             onclick: move |_| update_library(|l| l.toggle_radio_favorite(&st_fav)),
                                         }
                                         Button {
                                             variant: ButtonVariant::Secondary,
                                             icon: "play",
                                             onclick: move |_| play_station(list_for_play.clone(), idx),
-                                            {t("radio.play")}
+                                            if is_connecting {
+                                                {t("radio.connecting")}
+                                            } else {
+                                                {t("radio.play")}
+                                            }
                                         }
                                     }
                                 }
@@ -206,7 +254,20 @@ pub fn RadioPage() -> Element {
                         }
                     }
                 }
+                    }
+                }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::heart_props;
+
+    #[test]
+    fn heart_props_match_favorite_state() {
+        assert_eq!(heart_props(true), (Some(true), true, "text-accent-text"));
+        assert_eq!(heart_props(false), (Some(false), false, "text-muted"));
     }
 }

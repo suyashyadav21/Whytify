@@ -51,9 +51,9 @@ fn listen_url(id: &str) -> Option<String> {
     video.then(|| format!("https://music.youtube.com/watch?v={id}"))
 }
 
-/// The activity for `np` at `now_ms`, or `None` to clear it (paused or stopped).
+/// The activity for `np` at `now_ms`, or `None` to clear it (paused, stopped, or non-music).
 pub fn view(np: &NowPlaying, now_ms: i64) -> Option<PresenceView> {
-    if !np.playing {
+    if !np.playing || crate::backend::provider::is_non_music_id(&np.id) {
         return None;
     }
     let position_ms = (np.position_s.max(0.0) * 1000.0).round() as i64;
@@ -191,5 +191,28 @@ mod tests {
         assert!(worth_sending(a.as_ref(), other.as_ref()));
         assert!(worth_sending(a.as_ref(), None));
         assert!(!worth_sending(None, None));
+    }
+
+    #[test]
+    fn non_music_and_no_duration_handled_safely() {
+        let radio = NowPlaying {
+            id: "radio-123e4567-e89b-12d3-a456-426614174000".into(),
+            duration_s: 0.0,
+            ..np()
+        };
+        assert!(view(&radio, 1_000_000).is_none());
+
+        let podcast = NowPlaying {
+            id: "pod-0123456789abcdef".into(),
+            ..np()
+        };
+        assert!(view(&podcast, 1_000_000).is_none());
+
+        let zero_dur = NowPlaying {
+            duration_s: 0.0,
+            ..np()
+        };
+        let v = view(&zero_dur, 1_000_000).unwrap();
+        assert_eq!(v.end_ms, None);
     }
 }

@@ -33,17 +33,33 @@ pub struct ShareRequest {
 
 static REQUEST: GlobalSignal<Option<ShareRequest>> = Signal::global(|| None);
 
+/// Filter out non-music tracks (`radio-` / `pod-`) from share payloads.
+pub fn shareable_tracks(tracks: &[Track]) -> Vec<Track> {
+    tracks
+        .iter()
+        .filter(|t| !crate::backend::provider::is_non_music_id(t.id.as_ref()))
+        .cloned()
+        .collect()
+}
+
 /// Open the share dialog for a list.
 pub fn share_list(name: &str, tracks: &[Track]) {
+    let filtered = shareable_tracks(tracks);
+    if filtered.is_empty() {
+        return;
+    }
     *REQUEST.write() = Some(ShareRequest {
         name: name.to_owned(),
-        tracks: tracks.to_vec(),
+        tracks: filtered,
         single: false,
     });
 }
 
 /// Open the share dialog for one song.
 pub fn share_track(track: &Track) {
+    if crate::backend::provider::is_non_music_id(track.id.as_ref()) {
+        return;
+    }
     *REQUEST.write() = Some(ShareRequest {
         name: track.title.to_string(),
         tracks: vec![track.clone()],
@@ -107,4 +123,31 @@ pub fn LinkInbox() -> Element {
         }
     });
     rsx! {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shareable_tracks;
+    use crate::model::Track;
+
+    #[test]
+    fn shareable_tracks_excludes_radio_and_podcasts() {
+        let tracks = vec![
+            Track {
+                id: "dQw4w9WgXcQ".into(),
+                ..Default::default()
+            },
+            Track {
+                id: "radio-123e4567-e89b-12d3-a456-426614174000".into(),
+                ..Default::default()
+            },
+            Track {
+                id: "pod-0123456789abcdef".into(),
+                ..Default::default()
+            },
+        ];
+        let out = shareable_tracks(&tracks);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id.as_ref(), "dQw4w9WgXcQ");
+    }
 }

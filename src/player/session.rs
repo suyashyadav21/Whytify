@@ -223,6 +223,17 @@ pub fn record_skip_if_early(position: f64) {
     }
 }
 
+pub fn restore_position_secs(queue: &Queue, snapshot: &crate::player::queue::QueueSnapshot) -> f64 {
+    let is_radio = queue
+        .current()
+        .is_some_and(|e| crate::backend::provider::is_radio_id(e.track.id.as_ref()));
+    if is_radio {
+        0.0
+    } else {
+        snapshot.position_ms as f64 / 1000.0
+    }
+}
+
 /// Restore the last queue (paused, nothing loaded yet) when "resume queue" is on.
 pub fn restore() {
     if !QUEUE.peek().is_empty() || !store::settings().get().resume_queue {
@@ -236,7 +247,7 @@ pub fn restore() {
         return;
     }
     let queue = Queue::restore(snapshot, fresh_seed());
-    let secs = snapshot.position_ms as f64 / 1000.0;
+    let secs = restore_position_secs(&queue, snapshot);
     let duration = queue
         .current()
         .map_or(0.0, |e| e.track.duration_ms as f64 / 1000.0);
@@ -351,5 +362,38 @@ mod tests {
         }
         // 600 s track caps threshold at 240 s (4 minutes).
         assert_eq!(second, Some(1_700_000_500));
+    }
+
+    #[test]
+    fn restore_keeps_radio_and_podcast_positions_safe() {
+        use crate::model::Track;
+        use crate::player::queue::QueueSnapshot;
+
+        let radio_snap = QueueSnapshot {
+            tracks: vec![Track {
+                id: "radio-123e4567-e89b-12d3-a456-426614174000".into(),
+                title: "Live".into(),
+                ..Default::default()
+            }],
+            current: Some(0),
+            position_ms: 42_000,
+            ..Default::default()
+        };
+        let rq = Queue::restore(&radio_snap, 1);
+        assert_eq!(restore_position_secs(&rq, &radio_snap), 0.0);
+
+        let pod_snap = QueueSnapshot {
+            tracks: vec![Track {
+                id: "pod-0123456789abcdef".into(),
+                title: "Ep".into(),
+                duration_ms: 1_200_000,
+                ..Default::default()
+            }],
+            current: Some(0),
+            position_ms: 95_000,
+            ..Default::default()
+        };
+        let pq = Queue::restore(&pod_snap, 1);
+        assert_eq!(restore_position_secs(&pq, &pod_snap), 95.0);
     }
 }

@@ -19,6 +19,7 @@ use crate::model::RadioStation;
 
 pub const USER_AGENT: &str = concat!("Whytify/", env!("CARGO_PKG_VERSION"));
 pub const MAX_REDIRECTS: usize = 5;
+pub const MAX_STREAM_RECONNECTS: usize = 3;
 pub const MAX_ICY_META_BYTES: usize = 4080; // 255 * 16
 const MAX_PLAYLIST_WRAPPER_BYTES: usize = 64 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -327,12 +328,16 @@ fn content_type_allowed(ct: &str) -> bool {
         || mime == "binary/octet-stream"
 }
 
-async fn resolve_public_addr(host: &str, port: u16) -> Result<SocketAddr, MediaError> {
+async fn resolve_public_addr(
+    host: &str,
+    port: u16,
+    allow_loopback_test: bool,
+) -> Result<SocketAddr, MediaError> {
     let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host, port))
         .await
         .map_err(|_| MediaError::Network("dns".into()))?
         .collect();
-    if addrs.is_empty() || addrs.iter().any(|a| !is_public_ip(a.ip())) {
+    if addrs.is_empty() || (!allow_loopback_test && addrs.iter().any(|a| !is_public_ip(a.ip()))) {
         return Err(MediaError::BadResponse);
     }
     Ok(addrs[0])
@@ -344,10 +349,18 @@ pub async fn open_pinned_stream(
     initial_url: &str,
     send_icy: bool,
 ) -> Result<(reqwest::Response, String), MediaError> {
+    open_pinned_stream_inner(initial_url, send_icy, false).await
+}
+
+async fn open_pinned_stream_inner(
+    initial_url: &str,
+    send_icy: bool,
+    allow_loopback_test: bool,
+) -> Result<(reqwest::Response, String), MediaError> {
     let mut current = initial_url.to_owned();
     for _ in 0..=MAX_REDIRECTS {
         let (url, host, port) = validate_stream_url(&current)?;
-        let addr = resolve_public_addr(&host, port).await?;
+        let addr = resolve_public_addr(&host, port, allow_loopback_test).await?;
         let client = reqwest::Client::builder()
             .user_agent(USER_AGENT)
             .resolve(&host, addr)
@@ -501,13 +514,23 @@ pub fn parse_icy_stream_title(raw: &[u8]) -> Option<String> {
 }
 
 /// Proxy handler for `Input::RadioStream`: resolves wrappers, pins public DNS on every hop,
-/// checks Content-Type, and strips ICY metadata before returning audio bytes.
+/// checks Content-Type, strips ICY metadata, and performs up to `MAX_STREAM_RECONNECTS` (3)
+/// bounded reconnects on mid-stream drops. Dropping the returned `Response` body immediately
+/// drops the upstream TCP connection.
 pub(super) async fn serve_radio_stream(
     track_id: String,
     url: String,
 ) -> Result<Response, MediaError> {
     let resolved = resolve_wrapper_if_needed(&url).await?;
-    let (resp, _) = open_pinned_stream(&resolved, true).await?;
+    serve_radio_stream_inner(track_id, resolved, false).await
+}
+
+async fn serve_radio_stream_inner(
+    track_id: String,
+    resolved: String,
+    allow_loopback_test: bool,
+) -> Result<Response, MediaError> {
+    let (resp, final_url) = open_pinned_stream_inner(&resolved, true, allow_loopback_test).await?;
     let ct = resp
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -524,21 +547,72 @@ pub(super) async fn serve_radio_stream(
         .and_then(|s| s.trim().parse::<usize>().ok())
         .unwrap_or(0);
 
-    let mut stripper = IcyStripper::new(metaint);
     let mut builder = Response::builder().status(StatusCode::OK);
     if !ct.is_empty() {
         builder = builder.header("content-type", ct);
     } else {
         builder = builder.header("content-type", "audio/mpeg");
     }
-    let stream = resp.bytes_stream().map(move |chunk| {
-        let bytes = chunk.unwrap_or_default();
-        let (audio, title) = stripper.push(&bytes);
-        if let Some(t) = title {
-            set_icy_title(&track_id, Some(t));
+
+    struct StreamState {
+        track_id: String,
+        url: String,
+        allow_loopback_test: bool,
+        stripper: IcyStripper,
+        chunks: std::pin::Pin<
+            Box<dyn futures_util::Stream<Item = Result<Bytes, reqwest::Error>> + Send>,
+        >,
+        reconnects: usize,
+    }
+
+    let state = StreamState {
+        track_id,
+        url: final_url,
+        allow_loopback_test,
+        stripper: IcyStripper::new(metaint),
+        chunks: Box::pin(resp.bytes_stream()),
+        reconnects: 0,
+    };
+
+    let stream = futures_util::stream::unfold(state, |mut st| async move {
+        loop {
+            match st.chunks.next().await {
+                Some(Ok(bytes)) => {
+                    let (audio, title) = st.stripper.push(&bytes);
+                    if let Some(t) = title {
+                        set_icy_title(&st.track_id, Some(t));
+                    }
+                    return Some((Ok::<Bytes, std::io::Error>(Bytes::from(audio)), st));
+                }
+                Some(Err(_)) | None => {
+                    if st.reconnects >= MAX_STREAM_RECONNECTS {
+                        return None;
+                    }
+                    st.reconnects += 1;
+                    let delay = Duration::from_secs((1u64 << (st.reconnects - 1)).min(4));
+                    tokio::time::sleep(delay).await;
+                    match open_pinned_stream_inner(&st.url, true, st.allow_loopback_test).await {
+                        Ok((new_resp, _)) => {
+                            let new_metaint = new_resp
+                                .headers()
+                                .get("icy-metaint")
+                                .and_then(|v| v.to_str().ok())
+                                .and_then(|s| s.trim().parse::<usize>().ok())
+                                .unwrap_or(0);
+                            st.stripper = IcyStripper::new(new_metaint);
+                            st.chunks = Box::pin(new_resp.bytes_stream());
+                        }
+                        Err(_) => {
+                            if st.reconnects >= MAX_STREAM_RECONNECTS {
+                                return None;
+                            }
+                        }
+                    }
+                }
+            }
         }
-        Ok::<Bytes, std::io::Error>(Bytes::from(audio))
     });
+
     builder
         .body(Body::from_stream(stream))
         .map_err(|_| MediaError::BadResponse)
@@ -610,5 +684,68 @@ mod tests {
             parse_first_stream_from_playlist(hls, "https://example.org/x.m3u"),
             None
         );
+    }
+
+    #[tokio::test]
+    async fn radio_stream_drop_closes_upstream_immediately_and_reconnects_up_to_three_times() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let closed = Arc::new(AtomicUsize::new(0));
+        let hits_srv = hits.clone();
+        let closed_srv = closed.clone();
+
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let n = hits_srv.fetch_add(1, Ordering::SeqCst) + 1;
+                let closed_c = closed_srv.clone();
+                tokio::spawn(async move {
+                    let mut req_buf = [0u8; 512];
+                    let _ = sock.read(&mut req_buf).await;
+                    let _ = sock
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n\r\nAUDIO")
+                        .await;
+                    if n <= 2 {
+                        let _ = sock.shutdown().await;
+                    } else {
+                        let mut b = [0u8; 64];
+                        loop {
+                            match sock.read(&mut b).await {
+                                Ok(0) | Err(_) => {
+                                    closed_c.fetch_add(1, Ordering::SeqCst);
+                                    break;
+                                }
+                                Ok(_) => {}
+                            }
+                        }
+                    }
+                });
+            }
+        });
+
+        let url = format!("http://127.0.0.1:{port}/live.mp3");
+        let resp = serve_radio_stream_inner("radio-test".into(), url, true)
+            .await
+            .unwrap();
+        let mut body = resp.into_body().into_data_stream();
+        let mut received = Vec::new();
+        while let Some(Ok(chunk)) = body.next().await {
+            received.extend_from_slice(&chunk);
+            if received.len() >= 15 {
+                break;
+            }
+        }
+        assert_eq!(received, b"AUDIOAUDIOAUDIO");
+        assert!(hits.load(Ordering::SeqCst) >= 3);
+
+        drop(body);
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        assert_eq!(closed.load(Ordering::SeqCst), 1);
     }
 }

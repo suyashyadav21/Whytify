@@ -93,7 +93,11 @@ pub fn ScrobbleCards(settings: Arc<Settings>, on_change: EventHandler<SettingsCh
         lb_busy.set(true);
         spawn(async move {
             match api::validate_listenbrainz(validated, tok).await {
-                Ok(user) => toast_success(t_args("scrobble.lb.test_ok", &[("user", &user)])),
+                Ok(user) => {
+                    status.set(api::scrobble_status());
+                    status_rev += 1;
+                    toast_success(t_args("scrobble.lb.test_ok", &[("user", &user)]));
+                }
                 Err(e) => toast_error(e),
             }
             lb_busy.set(false);
@@ -207,7 +211,7 @@ pub fn ScrobbleCards(settings: Arc<Settings>, on_change: EventHandler<SettingsCh
             }
             Row {
                 label: t_args("scrobble.queue_count", &[("count", &st.lb.queue_len.to_string())]),
-                help: st.lb.last_error.clone(),
+                help: None,
                 div { class: "flex flex-wrap items-center gap-2",
                     if st.lb.needs_reconnect {
                         span { class: "rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-400",
@@ -234,6 +238,13 @@ pub fn ScrobbleCards(settings: Arc<Settings>, on_change: EventHandler<SettingsCh
                             {t("scrobble.disconnect")}
                         }
                     }
+                }
+            }
+            if let Some(err) = st.lb.last_error.as_deref() {
+                div {
+                    class: "px-3 pb-2 text-xs text-muted whitespace-normal break-words",
+                    title: "{err}",
+                    "{err}"
                 }
             }
             if st.lb.dropped_count > 0 {

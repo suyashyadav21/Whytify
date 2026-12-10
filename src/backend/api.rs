@@ -662,9 +662,12 @@ pub fn disconnect_scrobble(service: super::scrobble::ScrobbleService) {
 pub async fn validate_listenbrainz(base_url: String, token: String) -> Result<String, String> {
     let b = backend_ref().map_err(|_| "Backend not ready".to_owned())?;
     let sc = b.scrobble.clone();
-    run(async move { sc.validate_lb(&base_url, &token).await })
+    let user = run(async move { sc.validate_lb(&base_url, &token).await })
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+    let cfg = (*crate::store::settings().get()).clone();
+    flush_scrobbles(cfg);
+    Ok(user)
 }
 
 pub async fn lfm_start_auth(api_key: String) -> Result<String, String> {
@@ -693,6 +696,10 @@ pub fn radio_register_stations(stations: &[RadioStation]) {
     if let Ok(b) = backend_ref() {
         b.media.radio.remember(stations);
     }
+}
+
+pub fn radio_station_by_id(track_id: &str) -> Option<RadioStation> {
+    backend_ref().ok()?.media.radio.get(track_id)
 }
 
 pub async fn radio_search(
