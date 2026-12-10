@@ -18,6 +18,10 @@ use crate::util::format_time;
 
 const SPEED_OPTIONS: [f32; 5] = [0.8, 1.0, 1.25, 1.5, 2.0];
 
+pub fn should_apply_speed_to_current(current_id: Option<&str>, feed_ep_ids: &[String]) -> bool {
+    current_id.is_some_and(|cid| feed_ep_ids.iter().any(|id| id == cid))
+}
+
 #[component]
 pub fn PodcastsPage() -> Element {
     let mut rev = use_signal(|| 0u64);
@@ -373,9 +377,11 @@ pub fn PodcastsPage() -> Element {
                                                                 next.set_feed_speed(&fu, Some(sp));
                                                                 next
                                                             });
-                                                            if ctl::current_track()
-                                                                .is_some_and(|t| ep_ids.iter().any(|id| id == t.id.as_ref()))
-                                                            {
+                                                            let cur = ctl::current_track();
+                                                            if should_apply_speed_to_current(
+                                                                cur.as_ref().map(|t| t.id.as_ref()),
+                                                                &ep_ids,
+                                                            ) {
                                                                 crate::player::effects::apply_transient_speed(f64::from(sp));
                                                             }
                                                             rev += 1;
@@ -558,5 +564,36 @@ pub fn PodcastsPage() -> Element {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_apply_speed_to_current;
+    use crate::player::effects::{Fx, TransientPresetState};
+    use crate::store::{Settings, Store};
+
+    #[test]
+    fn speed_selector_applies_to_playing_episode_without_touching_settings() {
+        let ep_ids = vec!["pod-0123456789abcdef".to_owned()];
+        assert!(should_apply_speed_to_current(
+            Some("pod-0123456789abcdef"),
+            &ep_ids
+        ));
+        assert!(!should_apply_speed_to_current(Some("dQw4w9WgXcQ"), &ep_ids));
+        assert!(!should_apply_speed_to_current(None, &ep_ids));
+
+        let d = std::env::temp_dir().join(format!("wt-pod-sp-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        let settings_store = Store::<Settings>::open(&d);
+        let initial = Fx::from_settings(&settings_store.get());
+        assert!((initial.speed - 1.0).abs() < 1e-6);
+
+        let mut transient = TransientPresetState::default();
+        let updated = transient.apply_speed(initial, 1.5);
+        assert!((updated.speed - 1.5).abs() < 1e-6);
+        assert!((Fx::from_settings(&Store::<Settings>::open(&d).get()).speed - 1.0).abs() < 1e-6);
+        assert_eq!(transient.restore(), Some(initial));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

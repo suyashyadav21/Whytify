@@ -224,6 +224,42 @@ pub fn bump_podcast_rev() {
     *PODCAST_REV.write() += 1;
 }
 
+pub fn apply_podcast_progress_with(
+    pod_store: &crate::store::Store<crate::store::PodcastsStore>,
+    id: &str,
+    pos_ms: u64,
+    dur_ms: u64,
+    on_bump: impl FnOnce(),
+) -> bool {
+    let mut newly_played = false;
+    let _ = pod_store.update(|s| {
+        let mut next = s.clone();
+        newly_played = next.record_progress(id, pos_ms, dur_ms);
+        next
+    });
+    on_bump();
+    newly_played
+}
+
+pub fn mark_podcast_ended_with(
+    pod_store: &crate::store::Store<crate::store::PodcastsStore>,
+    id: &str,
+    fallback_dur_ms: u64,
+    on_bump: impl FnOnce(),
+) -> bool {
+    let mut newly_played = false;
+    let _ = pod_store.update(|s| {
+        let mut next = s.clone();
+        let dur = next
+            .find_episode(id)
+            .map_or(fallback_dur_ms.max(1), |(_, e)| e.duration_ms.max(1));
+        newly_played = next.record_progress(id, dur, dur);
+        next
+    });
+    on_bump();
+    newly_played
+}
+
 pub fn mark_current_podcast_ended() {
     let Some(track) = controller::current_track() else {
         return;
@@ -232,16 +268,8 @@ pub fn mark_current_podcast_ended() {
         return;
     }
     let id = track.id.as_ref();
-    let mut newly_played = false;
-    let _ = store::podcasts().update(|s| {
-        let mut next = s.clone();
-        let dur = next
-            .find_episode(id)
-            .map_or(track.duration_ms.max(1), |(_, e)| e.duration_ms.max(1));
-        newly_played = next.record_progress(id, dur, dur);
-        next
-    });
-    bump_podcast_rev();
+    let newly_played =
+        mark_podcast_ended_with(store::podcasts(), id, track.duration_ms, bump_podcast_rev);
     if newly_played && store::settings().get().podcast_delete_after_played {
         let ep_id = id.to_owned();
         dioxus::prelude::spawn(async move {
@@ -264,13 +292,8 @@ fn record_podcast_progress(id: &str, pos_secs: f64, duration_secs: f64) {
     }
     LAST_SAVED_MS.store(pos_ms, Ordering::Relaxed);
 
-    let mut newly_played = false;
-    let _ = store::podcasts().update(|s| {
-        let mut next = s.clone();
-        newly_played = next.record_progress(id, pos_ms, dur_ms);
-        next
-    });
-    bump_podcast_rev();
+    let newly_played =
+        apply_podcast_progress_with(store::podcasts(), id, pos_ms, dur_ms, bump_podcast_rev);
     if newly_played && store::settings().get().podcast_delete_after_played {
         let ep_id = id.to_owned();
         dioxus::prelude::spawn(async move {
@@ -461,5 +484,66 @@ mod tests {
         };
         let pq = Queue::restore(&pod_snap, 1);
         assert_eq!(restore_position_secs(&pq, &pod_snap), 95.0);
+    }
+
+    #[test]
+    fn podcast_progress_and_end_update_store_and_bump_rev() {
+        use crate::store::podcasts::{episode_id, PodcastEpisode, PodcastFeed};
+        use crate::store::{PodcastsStore, Store};
+
+        let d = std::env::temp_dir().join(format!("wt-pod-rev-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        let st = Store::<PodcastsStore>::open(&d);
+        let ep_id = episode_id("https://example.com/rss", "ep1");
+        st.update(|s| {
+            let mut next = s.clone();
+            next.upsert_feed(PodcastFeed {
+                url: "https://example.com/rss".into(),
+                title: "Show".into(),
+                episodes: vec![PodcastEpisode {
+                    id: ep_id.clone(),
+                    guid: "ep1".into(),
+                    title: "Ep 1".into(),
+                    duration_ms: 100_000,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            next
+        })
+        .unwrap();
+
+        let mut bumps = 0usize;
+        assert!(!apply_podcast_progress_with(
+            &st,
+            &ep_id,
+            20_000,
+            100_000,
+            || bumps += 1
+        ));
+        assert_eq!(bumps, 1);
+        assert_eq!(st.get().find_episode(&ep_id).unwrap().1.resume_ms, 20_000);
+
+        assert!(apply_podcast_progress_with(
+            &st,
+            &ep_id,
+            95_000,
+            100_000,
+            || bumps += 1
+        ));
+        assert_eq!(bumps, 2);
+        assert!(st.get().find_episode(&ep_id).unwrap().1.played);
+
+        st.update(|s| {
+            let mut next = s.clone();
+            next.set_played(&ep_id, false);
+            next
+        })
+        .unwrap();
+        assert!(mark_podcast_ended_with(&st, &ep_id, 100_000, || bumps += 1));
+        assert_eq!(bumps, 3);
+        assert!(st.get().find_episode(&ep_id).unwrap().1.played);
+
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -109,6 +109,23 @@ pub fn should_refresh_podcasts_on_launch(
     enabled && refresh_on_launch && feed_count > 0
 }
 
+pub async fn maybe_run_launch_refresh<F, Fut>(
+    enabled: bool,
+    refresh_on_launch: bool,
+    feed_count: usize,
+    refresh: F,
+) -> bool
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    if !should_refresh_podcasts_on_launch(enabled, refresh_on_launch, feed_count) {
+        return false;
+    }
+    refresh().await;
+    true
+}
+
 #[component]
 pub fn App() -> Element {
     #[cfg(debug_assertions)]
@@ -127,13 +144,15 @@ pub fn App() -> Element {
         spawn(async {
             tokio::time::sleep(std::time::Duration::from_secs(12)).await;
             let cfg = crate::store::settings().get();
-            if should_refresh_podcasts_on_launch(
+            let _ = maybe_run_launch_refresh(
                 cfg.podcasts_enabled,
                 cfg.podcast_refresh_on_launch,
                 crate::store::podcasts().get().feeds.len(),
-            ) {
-                let _ = crate::backend::api::podcast_refresh_all().await;
-            }
+                || async {
+                    let _ = crate::backend::api::podcast_refresh_all().await;
+                },
+            )
+            .await;
         });
     });
     rsx! {
@@ -154,14 +173,30 @@ mod csp_tests {
             args.contains("msSmartScreenProtection") && args.contains("no-user-gesture-required")
         );
         assert!(args.ends_with(&format!("={WEBVIEW_ORIGIN}")));
-        assert!(!super::should_refresh_podcasts_on_launch(true, true, 0));
-        assert!(super::should_refresh_podcasts_on_launch(true, true, 2));
-        assert!(!super::should_refresh_podcasts_on_launch(false, true, 2));
         assert_eq!(
             args.matches("--unsafely-treat-insecure-origin-as-secure=")
                 .count(),
             1
         );
+    }
+
+    #[tokio::test]
+    async fn launch_refresh_scheduler_skips_when_empty_disabled_or_off() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let bump = |c: Arc<AtomicUsize>| async move {
+            c.fetch_add(1, Ordering::SeqCst);
+        };
+
+        assert!(!super::maybe_run_launch_refresh(true, true, 0, || bump(calls.clone())).await);
+        assert!(!super::maybe_run_launch_refresh(false, true, 3, || bump(calls.clone())).await);
+        assert!(!super::maybe_run_launch_refresh(true, false, 3, || bump(calls.clone())).await);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        assert!(super::maybe_run_launch_refresh(true, true, 3, || bump(calls.clone())).await);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
     #[test]

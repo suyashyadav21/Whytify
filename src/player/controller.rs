@@ -252,21 +252,59 @@ fn add_tracks(tracks: &[Track], next: bool) {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResumeOnPlay {
+    RestartFromZero,
+    ResumeLoaded,
+    ReloadFromPos,
+}
+
+pub fn resume_action_on_play(
+    is_radio: bool,
+    is_podcast: bool,
+    is_played: bool,
+    ended: bool,
+    loaded: bool,
+) -> ResumeOnPlay {
+    if is_radio {
+        return ResumeOnPlay::ReloadFromPos;
+    }
+    if ended && (!is_podcast || is_played) {
+        return ResumeOnPlay::RestartFromZero;
+    }
+    if loaded {
+        ResumeOnPlay::ResumeLoaded
+    } else {
+        ResumeOnPlay::ReloadFromPos
+    }
+}
+
 /// Toggle play/pause of the current track.
 pub fn toggle_pause() {
     let Some(track) = current_track() else {
         return;
     };
     let is_radio = crate::backend::provider::is_radio_id(&track.id);
-    let (loaded, resume) = with_core(|c| (c.loaded, c.resume_secs));
+    let is_podcast = crate::backend::provider::is_podcast_id(&track.id);
+    let is_played = is_podcast
+        && crate::store::podcasts()
+            .get()
+            .find_episode(&track.id)
+            .is_some_and(|(_, e)| e.played);
+    let (loaded, resume, ended) = with_core(|c| (c.loaded, c.resume_secs, c.ended));
     let status = *STATUS.peek();
     let position = *POSITION.peek();
     match status {
         Status::Playing | Status::Buffering => pause(),
-        Status::Paused if is_radio => start_current(0.0, true),
-        Status::Paused if loaded => engine::play(),
         Status::Paused | Status::Idle => {
-            start_current(if is_radio { 0.0 } else { resume.max(position) }, true)
+            with_core(|c| c.ended = false);
+            match resume_action_on_play(is_radio, is_podcast, is_played, ended, loaded) {
+                ResumeOnPlay::RestartFromZero => restart(),
+                ResumeOnPlay::ResumeLoaded => engine::play(),
+                ResumeOnPlay::ReloadFromPos => {
+                    start_current(if is_radio { 0.0 } else { resume.max(position) }, true)
+                }
+            }
         }
         Status::Loading | Status::FindingSimilar => {}
     }
@@ -474,5 +512,33 @@ mod tests {
                 policy::Restart::Seek
             ));
         }
+    }
+
+    #[test]
+    fn play_after_queue_end_restarts_music_and_resumes_unplayed_podcast() {
+        // Music at queue end (ended = true) restarts from 0.
+        assert_eq!(
+            resume_action_on_play(false, false, false, true, true),
+            ResumeOnPlay::RestartFromZero
+        );
+        // Unplayed podcast at queue end resumes from stopped position.
+        assert_eq!(
+            resume_action_on_play(false, true, false, true, true),
+            ResumeOnPlay::ResumeLoaded
+        );
+        assert_eq!(
+            resume_action_on_play(false, true, false, true, false),
+            ResumeOnPlay::ReloadFromPos
+        );
+        // Played podcast at queue end restarts from 0.
+        assert_eq!(
+            resume_action_on_play(false, true, true, true, true),
+            ResumeOnPlay::RestartFromZero
+        );
+        // Radio always reloads live stream.
+        assert_eq!(
+            resume_action_on_play(true, false, false, true, true),
+            ResumeOnPlay::ReloadFromPos
+        );
     }
 }
