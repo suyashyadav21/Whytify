@@ -15,17 +15,21 @@ use super::error::MediaError;
 use super::radio::{is_public_ip, open_pinned_with_headers, validate_stream_url};
 use crate::store::podcasts::{episode_id, PodcastEpisode, PodcastFeed, MAX_EPISODES_PER_FEED};
 
-fn is_safe_remote_url(raw: &str) -> bool {
-    let Ok((_, host, _)) = validate_stream_url(raw) else {
-        return false;
-    };
+fn validate_remote_url(raw: &str) -> Result<(), MediaError> {
+    let (_, host, _) = validate_stream_url(raw)?;
     if host.eq_ignore_ascii_case("localhost") {
-        return false;
+        return Err(MediaError::DisallowedAddress);
     }
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>() {
-        return is_public_ip(ip);
+        if !is_public_ip(ip) {
+            return Err(MediaError::DisallowedAddress);
+        }
     }
-    true
+    Ok(())
+}
+
+fn is_safe_remote_url(raw: &str) -> bool {
+    validate_remote_url(raw).is_ok()
 }
 
 pub const MAX_FEED_BYTES: usize = 10 * 1024 * 1024;
@@ -254,9 +258,7 @@ pub async fn fetch_and_parse_feed(
     etag: Option<&str>,
     last_modified: Option<&str>,
 ) -> Result<FeedFetchOutcome, MediaError> {
-    if !is_safe_remote_url(feed_url) {
-        return Err(MediaError::BadResponse);
-    }
+    validate_remote_url(feed_url)?;
     let mut headers: Vec<(&str, &str)> = Vec::new();
     if let Some(e) = etag.filter(|s| !s.is_empty()) {
         headers.push(("If-None-Match", e));
@@ -351,14 +353,14 @@ pub fn parse_feed_bytes(
         allow_dtd: false,
         nodes_limit: MAX_XML_NODES,
     };
-    let doc = Document::parse_with_options(&xml, opts).map_err(|_| MediaError::BadResponse)?;
+    let doc = Document::parse_with_options(&xml, opts).map_err(|_| MediaError::InvalidFeed)?;
     let root = doc.root_element();
     if root.tag_name().name().eq_ignore_ascii_case("rss") || find_child(root, "channel").is_some() {
         parse_rss(feed_url, root)
     } else if root.tag_name().name().eq_ignore_ascii_case("feed") {
         parse_atom(feed_url, root)
     } else {
-        Err(MediaError::BadResponse)
+        Err(MediaError::InvalidFeed)
     }
 }
 
@@ -872,5 +874,58 @@ mod tests {
         }
         too_many.push_str("</body></opml>");
         assert!(parse_opml(too_many.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn rejects_over_10mb_feed() {
+        let big = vec![b'a'; MAX_FEED_BYTES + 1];
+        assert!(parse_feed_bytes("https://example.com/rss", &big, None).is_err());
+    }
+
+    #[test]
+    fn ssrf_blocks_private_loopback_link_local_credentials_and_schemes() {
+        assert_eq!(
+            validate_remote_url("http://127.0.0.1/feed.xml"),
+            Err(MediaError::DisallowedAddress)
+        );
+        assert_eq!(
+            validate_remote_url("http://10.0.0.1/feed.xml"),
+            Err(MediaError::DisallowedAddress)
+        );
+        assert_eq!(
+            validate_remote_url("http://192.168.1.1/feed.xml"),
+            Err(MediaError::DisallowedAddress)
+        );
+        assert_eq!(
+            validate_remote_url("http://169.254.169.254/latest/meta-data"),
+            Err(MediaError::DisallowedAddress)
+        );
+        assert_eq!(
+            validate_remote_url("http://user:pass@example.com/feed.xml"),
+            Err(MediaError::CredentialsInUrl)
+        );
+        assert_eq!(
+            validate_remote_url("ftp://example.com/feed.xml"),
+            Err(MediaError::UnsupportedScheme)
+        );
+        assert_eq!(
+            validate_remote_url("not a url"),
+            Err(MediaError::InvalidUrl)
+        );
+    }
+
+    #[test]
+    fn no_range_flag_records_and_clears_cleanly() {
+        let id = "pod-fedcba9876543210";
+        clear_no_range_podcast(id);
+        assert!(!is_no_range_podcast(id));
+        NO_RANGE_PODCASTS
+            .get_or_init(|| Mutex::new(HashSet::new()))
+            .lock()
+            .unwrap()
+            .insert(id.to_owned());
+        assert!(is_no_range_podcast(id));
+        clear_no_range_podcast(id);
+        assert!(!is_no_range_podcast(id));
     }
 }

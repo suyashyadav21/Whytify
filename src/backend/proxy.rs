@@ -173,6 +173,22 @@ async fn read(
     response
 }
 
+fn resolve_cover_request(rest: &str) -> Result<(String, &'static str), MediaError> {
+    if crate::backend::local_tags::valid_cover_hash(rest) {
+        return Ok((format!("{rest}.jpg"), "image/jpeg"));
+    }
+    if crate::features::settings::wipe::is_cover_file(rest) {
+        let mime = match rest.rsplit('.').next() {
+            Some("png") => "image/png",
+            Some("webp") => "image/webp",
+            Some("gif") => "image/gif",
+            _ => "image/jpeg",
+        };
+        return Ok((rest.to_owned(), mime));
+    }
+    Err(MediaError::InvalidTrackId)
+}
+
 async fn serve(
     media: &Media,
     key: &str,
@@ -181,19 +197,7 @@ async fn serve(
 ) -> Result<Response, MediaError> {
     // Covers of local files (`cover-<16 hex>`) or podcasts (`podcov-<16 hex>.(jpg|png|webp|gif)`).
     if let Some(rest) = key.strip_prefix("cover-") {
-        let (file_name, mime) = if crate::backend::local_tags::valid_cover_hash(rest) {
-            (format!("{rest}.jpg"), "image/jpeg")
-        } else if crate::features::settings::wipe::is_cover_file(rest) {
-            let mime = match rest.rsplit('.').next() {
-                Some("png") => "image/png",
-                Some("webp") => "image/webp",
-                Some("gif") => "image/gif",
-                _ => "image/jpeg",
-            };
-            (rest.to_owned(), mime)
-        } else {
-            return Err(MediaError::InvalidTrackId);
-        };
+        let (file_name, mime) = resolve_cover_request(rest)?;
         let path = media.covers_dir().join(file_name);
         if !tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_file()) {
             return Ok(StatusCode::NOT_FOUND.into_response());
@@ -262,4 +266,39 @@ async fn serve_file(
         ))
     };
     builder.body(body).map_err(|_| MediaError::BadResponse)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_cover_request;
+    use crate::backend::error::MediaError;
+
+    #[test]
+    fn cover_route_rejects_traversal_bad_prefixes_and_non_hex() {
+        for bad in [
+            "../secret.jpg",
+            "..%2fsecret.jpg",
+            "%2e%2e%5csecret.jpg",
+            "C:\\Windows\\win.ini",
+            "/etc/passwd",
+            "badprefix-0123456789abcdef.jpg",
+            "podcov-ZZZZZZZZZZZZZZZZ.png",
+            "podcov-0123456789abcdef.svg",
+            "0123456789abcde",
+        ] {
+            assert_eq!(
+                resolve_cover_request(bad),
+                Err(MediaError::InvalidTrackId),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            resolve_cover_request("0123456789abcdef"),
+            Ok(("0123456789abcdef.jpg".into(), "image/jpeg"))
+        );
+        assert_eq!(
+            resolve_cover_request("podcov-0123456789abcdef.png"),
+            Ok(("podcov-0123456789abcdef.png".into(), "image/png"))
+        );
+    }
 }

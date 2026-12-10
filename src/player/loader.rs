@@ -17,6 +17,40 @@ use crate::ui::{toast, toast_error};
 pub static UNAVAILABLE_RADIO: GlobalSignal<std::collections::HashSet<String>> =
     Signal::global(std::collections::HashSet::new);
 
+static RADIO_FAILS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, u8>>> =
+    std::sync::OnceLock::new();
+
+pub fn is_local_or_offline_radio_error(detail: &str) -> bool {
+    let lower = detail.to_ascii_lowercase();
+    lower.contains("network")
+        || lower.contains("connection")
+        || lower.contains("offline")
+        || lower.contains("dns")
+        || lower.contains("proxy")
+        || lower.contains("not ready")
+}
+
+/// Record a radio failure and return `true` if the station should be marked unavailable
+/// (never on local/offline errors; only after >= 2 repeated upstream failures).
+pub fn record_radio_failure(track_id: &str, detail: &str) -> bool {
+    if is_local_or_offline_radio_error(detail) {
+        return false;
+    }
+    let map = RADIO_FAILS.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
+    let count = guard.entry(track_id.to_owned()).or_insert(0);
+    *count = count.saturating_add(1);
+    *count >= 2
+}
+
+pub fn clear_radio_failure(track_id: &str) {
+    if let Some(map) = RADIO_FAILS.get() {
+        map.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(track_id);
+    }
+}
+
 /// Load the current queue entry into the engine and (optionally) start it.
 pub(super) fn start_current(start_secs: f64, autoplay: bool) {
     let Some(track) = current_track() else {
@@ -101,6 +135,7 @@ async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fr
         Ok(stream) => {
             with_core(|c| c.loaded = true);
             if crate::backend::provider::is_radio_id(&track.id) {
+                clear_radio_failure(track.id.as_str());
                 UNAVAILABLE_RADIO.write().remove(track.id.as_str());
                 #[cfg(debug_assertions)]
                 eprintln!(
@@ -180,7 +215,9 @@ pub(super) fn on_failure(generation: u64, track: &Track, start: f64, detail: Str
     toast_error(msg);
     // The source that just failed is dead: a "restart" of this song (repeat-one) must reload it.
     mark_source_dead();
-    if crate::backend::provider::is_radio_id(&track.id) {
+    if crate::backend::provider::is_radio_id(&track.id)
+        && record_radio_failure(track.id.as_str(), &detail)
+    {
         UNAVAILABLE_RADIO.write().insert(track.id.to_string());
     }
     if skipping {
@@ -298,5 +335,33 @@ mod tests {
         assert!(!take_fallback_toast(&mut core, 1));
         assert!(take_fallback_toast(&mut core, 2));
         assert!(!take_fallback_toast(&mut core, 2));
+    }
+
+    #[test]
+    fn radio_unavailable_ignores_offline_and_requires_repeated_failures() {
+        let id = "radio-99999999-1111-2222-3333-444444444444";
+        clear_radio_failure(id);
+        // Offline / local errors never mark a station unavailable.
+        assert!(!record_radio_failure(
+            id,
+            "Network error: check your connection."
+        ));
+        assert!(!record_radio_failure(id, "proxy timeout"));
+        // Single upstream error does not mark unavailable yet.
+        assert!(!record_radio_failure(
+            id,
+            "The server sent an unexpected answer."
+        ));
+        // Repeated upstream failure marks unavailable.
+        assert!(record_radio_failure(
+            id,
+            "The server sent an unexpected answer."
+        ));
+        // Successful play clears failure count.
+        clear_radio_failure(id);
+        assert!(!record_radio_failure(
+            id,
+            "The server sent an unexpected answer."
+        ));
     }
 }

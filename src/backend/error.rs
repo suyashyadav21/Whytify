@@ -76,6 +76,16 @@ pub enum MediaError {
     BadResponse,
     /// A proxy ticket expired.
     SessionExpired,
+    /// Malformed feed or playlist URL.
+    InvalidUrl,
+    /// Scheme other than http or https.
+    UnsupportedScheme,
+    /// Embedded username/password in URL.
+    CredentialsInUrl,
+    /// Private/loopback/link-local IP or disallowed port.
+    DisallowedAddress,
+    /// Response is not a valid RSS/Atom podcast feed.
+    InvalidFeed,
     Network(String),
     Io(String),
 }
@@ -89,6 +99,11 @@ impl Coded for MediaError {
             Self::UntrustedSource => "error.media.untrusted",
             Self::BadResponse => "error.bad_response",
             Self::SessionExpired => "error.media.expired",
+            Self::InvalidUrl => "error.media.invalid_url",
+            Self::UnsupportedScheme => "error.media.unsupported_scheme",
+            Self::CredentialsInUrl => "error.media.credentials_in_url",
+            Self::DisallowedAddress => "error.media.disallowed_address",
+            Self::InvalidFeed => "error.media.invalid_feed",
             Self::Network(_) => "error.network",
             Self::Io(_) => "error.io",
         }

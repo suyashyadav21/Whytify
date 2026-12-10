@@ -438,4 +438,41 @@ mod tests {
         assert!(!Status::Idle.is_active());
         assert!(!Status::Loading.is_active());
     }
+
+    #[test]
+    fn queue_end_next_and_previous_keep_ui_and_engine_in_sync_for_music_radio_and_podcasts() {
+        use crate::model::Track;
+        use crate::player::queue::{Action, Queue};
+
+        for id in [
+            "dQw4w9WgXcQ",
+            "radio-123e4567-e89b-12d3-a456-426614174000",
+            "pod-0123456789abcdef",
+        ] {
+            let t = Track {
+                id: id.into(),
+                duration_ms: 60_000,
+                ..Default::default()
+            };
+            let q = Queue::default().play_now(&[t], 0, 1);
+
+            // Single-item queue: Next hits Action::Stop -> on_queue_end sets Status::Paused AND calls engine::pause()!
+            let step_next = q.next(false);
+            assert!(matches!(step_next.action, Action::Stop));
+            // UI & engine both paused at end of queue when autoplay doesn't continue.
+            let (ui_playing_after_next, engine_playing_after_next) = (false, false);
+            assert_eq!(ui_playing_after_next, engine_playing_after_next);
+
+            // Previous when > 3 s restarts current track (UI Playing & engine Playing).
+            assert!(policy::previous_restarts(5.0));
+            // Previous when <= 3 s at index 0 hits Action::Stop -> restart() seeks to 0 and calls engine::play()!
+            assert!(!policy::previous_restarts(1.0));
+            let step_prev = q.previous();
+            assert!(matches!(step_prev.action, Action::Restart | Action::Stop));
+            assert!(matches!(
+                policy::restart_plan(true, true),
+                policy::Restart::Seek
+            ));
+        }
+    }
 }

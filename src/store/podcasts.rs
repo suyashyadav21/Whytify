@@ -301,4 +301,35 @@ mod tests {
         assert_eq!(reopened.feeds[0].episodes[0].title, "One");
         let _ = std::fs::remove_dir_all(&d);
     }
+
+    #[test]
+    fn wipe_and_backup_cover_podcasts_store_and_pod_files() {
+        use crate::features::settings::wipe::{is_cache_file, is_cover_file, is_own_file};
+        use crate::store::{backup, Library, Settings};
+
+        assert!(is_own_file("podcasts.json"));
+        assert!(is_cache_file("pod-0123456789abcdef.audio"));
+        assert!(is_cache_file("pod-0123456789abcdef.part"));
+        assert!(is_cover_file("podcov-0123456789abcdef.png"));
+        assert!(is_cover_file("podcov-0123456789abcdef.webp"));
+
+        let mut pod = PodcastsStore::default();
+        pod.upsert_feed(PodcastFeed {
+            url: "https://example.com/rss".into(),
+            title: "Show".into(),
+            speed: Some(1.25),
+            ..Default::default()
+        });
+        let doc = backup::to_backup_with_podcasts(
+            &Settings::default(),
+            &Library::default(),
+            Some(&pod),
+            1234,
+        );
+        let bytes = serde_json::to_vec(&doc).unwrap();
+        let (_, _, restored_pod) = backup::from_backup_with_podcasts(&bytes).unwrap();
+        let restored_pod = restored_pod.unwrap();
+        assert_eq!(restored_pod.feeds.len(), 1);
+        assert_eq!(restored_pod.feeds[0].speed, Some(1.25));
+    }
 }

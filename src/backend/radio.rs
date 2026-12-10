@@ -284,23 +284,23 @@ pub fn is_public_ip(ip: IpAddr) -> bool {
 /// - No username or password embedded in the URL
 /// - Port: `80`, `443`, or `1024..=65535` (privileged ports < 1024 other than 80/443 blocked)
 pub fn validate_stream_url(raw: &str) -> Result<(Url, String, u16), MediaError> {
-    let url = Url::parse(raw.trim()).map_err(|_| MediaError::BadResponse)?;
+    let url = Url::parse(raw.trim()).map_err(|_| MediaError::InvalidUrl)?;
     let scheme = url.scheme();
     if scheme != "http" && scheme != "https" {
-        return Err(MediaError::BadResponse);
+        return Err(MediaError::UnsupportedScheme);
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err(MediaError::BadResponse);
+        return Err(MediaError::CredentialsInUrl);
     }
     let host = url
         .host_str()
         .filter(|h| !h.is_empty())
-        .ok_or(MediaError::BadResponse)?
+        .ok_or(MediaError::InvalidUrl)?
         .to_owned();
-    let port = url.port_or_known_default().ok_or(MediaError::BadResponse)?;
+    let port = url.port_or_known_default().ok_or(MediaError::InvalidUrl)?;
     let port_ok = port == 80 || port == 443 || port >= 1024;
     if !port_ok {
-        return Err(MediaError::BadResponse);
+        return Err(MediaError::DisallowedAddress);
     }
     Ok((url, host, port))
 }
@@ -337,8 +337,11 @@ async fn resolve_public_addr(
         .await
         .map_err(|_| MediaError::Network("dns".into()))?
         .collect();
-    if addrs.is_empty() || (!allow_loopback_test && addrs.iter().any(|a| !is_public_ip(a.ip()))) {
-        return Err(MediaError::BadResponse);
+    if addrs.is_empty() {
+        return Err(MediaError::Network("dns".into()));
+    }
+    if !allow_loopback_test && addrs.iter().any(|a| !is_public_ip(a.ip())) {
+        return Err(MediaError::DisallowedAddress);
     }
     Ok(addrs[0])
 }

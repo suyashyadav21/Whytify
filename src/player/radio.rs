@@ -93,6 +93,7 @@ pub(super) fn queue_similar(seed: Track) {
 
 pub(super) fn on_queue_end() {
     set_status(Status::Paused);
+    super::engine::pause();
     with_core(|c| c.ended = true);
     let settings = store::settings().get();
     let Some(track) = current_track() else { return };
@@ -128,6 +129,7 @@ fn apply_similar(found: Result<Vec<Track>, crate::backend::ApiError>) {
     };
     if fresh.is_empty() {
         set_status(Status::Paused);
+        super::engine::pause();
         return;
     }
     let queue = QUEUE.peek().add_last(&fresh);

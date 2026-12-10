@@ -22,6 +22,7 @@ const SPEED_OPTIONS: [f32; 5] = [0.8, 1.0, 1.25, 1.5, 2.0];
 pub fn PodcastsPage() -> Element {
     let mut rev = use_signal(|| 0u64);
     let _r = rev();
+    let _pod_rev = *crate::player::session::PODCAST_REV.read();
     let cfg = store::settings().get();
     let enabled = cfg.podcasts_enabled;
     let pods = store::podcasts().get();
@@ -307,7 +308,7 @@ pub fn PodcastsPage() -> Element {
                     }
                 } else {
                     div { class: "grid grid-cols-1 gap-5 lg:grid-cols-3",
-                        div { class: "divide-y divide-line self-start rounded-xl border border-line bg-surface-1",
+                        div { class: "divide-y divide-line self-start overflow-hidden rounded-xl border border-line bg-surface-1",
                             for feed in pods.feeds.iter() {
                                 {
                                     let url = feed.url.clone();
@@ -364,6 +365,7 @@ pub fn PodcastsPage() -> Element {
                                                 value: format!("{:.2}", feed.speed.unwrap_or(1.0)),
                                                 onchange: {
                                                     let fu = feed.url.clone();
+                                                    let ep_ids: Vec<String> = feed.episodes.iter().map(|e| e.id.clone()).collect();
                                                     move |e| {
                                                         if let Ok(sp) = e.value().parse::<f32>() {
                                                             let _ = store::podcasts().update(|s| {
@@ -371,12 +373,21 @@ pub fn PodcastsPage() -> Element {
                                                                 next.set_feed_speed(&fu, Some(sp));
                                                                 next
                                                             });
+                                                            if ctl::current_track()
+                                                                .is_some_and(|t| ep_ids.iter().any(|id| id == t.id.as_ref()))
+                                                            {
+                                                                crate::player::effects::apply_transient_speed(f64::from(sp));
+                                                            }
                                                             rev += 1;
                                                         }
                                                     }
                                                 },
                                                 for sp in SPEED_OPTIONS {
-                                                    option { value: format!("{sp:.2}"), "{sp}x" }
+                                                    option {
+                                                        value: format!("{sp:.2}"),
+                                                        selected: (sp - feed.speed.unwrap_or(1.0)).abs() < 0.01,
+                                                        "{sp}x"
+                                                    }
                                                 }
                                             }
                                         }

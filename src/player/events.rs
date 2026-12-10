@@ -106,6 +106,7 @@ fn on_state(state: AudioState) {
         AudioState::Ended if super::sleep::stop_at_track_end() => pause(),
         AudioState::Ended => {
             session::set_playing(false);
+            session::mark_current_podcast_ended();
             advance(true);
         }
         _ => {}

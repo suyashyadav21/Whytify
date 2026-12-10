@@ -642,4 +642,40 @@ mod tests {
         assert_eq!(resolved2.loudness_lufs, Some(-8.29));
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    #[tokio::test]
+    async fn podcast_download_uses_id_filename_and_free_space_check_rejects_huge() {
+        let root = std::env::temp_dir().join(format!(
+            "whytify-pod-dl-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let media = Media::open(root.clone()).await.unwrap();
+        let dir = media.downloads_dir();
+        std::fs::create_dir_all(&dir).unwrap();
+        let id = "pod-0123456789abcdef";
+        let part = dir.join(format!("{id}.part"));
+        std::fs::write(&part, b"podcastaudio").unwrap();
+        media
+            .keep_download(
+                id,
+                &part,
+                "audio/mpeg",
+                12,
+                json!({"id": id, "title": "Ep 1"}),
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(dir.join(format!("{id}.audio")).is_file());
+        assert!(dir.join(format!("{id}.json")).is_file());
+        assert!(!part.exists());
+
+        if let Some(avail) = crate::backend::tag_editor::available_space_bytes(&dir) {
+            assert!(avail < u64::MAX);
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

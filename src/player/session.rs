@@ -218,6 +218,38 @@ pub fn on_play_tick(pos: f64, duration_secs: f64) {
     }
 }
 
+pub static PODCAST_REV: dioxus::prelude::GlobalSignal<u64> = dioxus::prelude::Signal::global(|| 0);
+
+pub fn bump_podcast_rev() {
+    *PODCAST_REV.write() += 1;
+}
+
+pub fn mark_current_podcast_ended() {
+    let Some(track) = controller::current_track() else {
+        return;
+    };
+    if !crate::backend::provider::is_podcast_id(track.id.as_ref()) {
+        return;
+    }
+    let id = track.id.as_ref();
+    let mut newly_played = false;
+    let _ = store::podcasts().update(|s| {
+        let mut next = s.clone();
+        let dur = next
+            .find_episode(id)
+            .map_or(track.duration_ms.max(1), |(_, e)| e.duration_ms.max(1));
+        newly_played = next.record_progress(id, dur, dur);
+        next
+    });
+    bump_podcast_rev();
+    if newly_played && store::settings().get().podcast_delete_after_played {
+        let ep_id = id.to_owned();
+        dioxus::prelude::spawn(async move {
+            let _ = crate::backend::api::remove_download(&ep_id).await;
+        });
+    }
+}
+
 fn record_podcast_progress(id: &str, pos_secs: f64, duration_secs: f64) {
     use std::sync::atomic::{AtomicU64, Ordering};
     static LAST_SAVED_MS: AtomicU64 = AtomicU64::new(0);
@@ -238,6 +270,7 @@ fn record_podcast_progress(id: &str, pos_secs: f64, duration_secs: f64) {
         newly_played = next.record_progress(id, pos_ms, dur_ms);
         next
     });
+    bump_podcast_rev();
     if newly_played && store::settings().get().podcast_delete_after_played {
         let ep_id = id.to_owned();
         dioxus::prelude::spawn(async move {

@@ -1084,5 +1084,10 @@
   "podcasts.play": "Play",
   "podcasts.no_range_seek": "Seeking unavailable on this host; download the episode to seek.",
   "settings.privacy.row.itunes": "Podcast search (iTunes Search API, only when Podcasts is enabled)",
-  "settings.privacy.row.podcast_hosts": "Subscribed podcast feeds and episode hosts see your IP address when fetched or played"
+  "settings.privacy.row.podcast_hosts": "Subscribed podcast feeds and episode hosts see your IP address when fetched or played",
+  "error.media.invalid_url": "That does not look like a valid web address.",
+  "error.media.unsupported_scheme": "Only http and https feed links are supported.",
+  "error.media.credentials_in_url": "Feed addresses cannot contain a username or password.",
+  "error.media.disallowed_address": "This address is not allowed.",
+  "error.media.invalid_feed": "This does not look like a podcast feed."
 }

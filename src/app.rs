@@ -101,6 +101,14 @@ fn debug_scroll() {
     });
 }
 
+pub fn should_refresh_podcasts_on_launch(
+    enabled: bool,
+    refresh_on_launch: bool,
+    feed_count: usize,
+) -> bool {
+    enabled && refresh_on_launch && feed_count > 0
+}
+
 #[component]
 pub fn App() -> Element {
     #[cfg(debug_assertions)]
@@ -119,10 +127,11 @@ pub fn App() -> Element {
         spawn(async {
             tokio::time::sleep(std::time::Duration::from_secs(12)).await;
             let cfg = crate::store::settings().get();
-            if cfg.podcasts_enabled
-                && cfg.podcast_refresh_on_launch
-                && !crate::store::podcasts().get().feeds.is_empty()
-            {
+            if should_refresh_podcasts_on_launch(
+                cfg.podcasts_enabled,
+                cfg.podcast_refresh_on_launch,
+                crate::store::podcasts().get().feeds.len(),
+            ) {
                 let _ = crate::backend::api::podcast_refresh_all().await;
             }
         });
@@ -145,6 +154,9 @@ mod csp_tests {
             args.contains("msSmartScreenProtection") && args.contains("no-user-gesture-required")
         );
         assert!(args.ends_with(&format!("={WEBVIEW_ORIGIN}")));
+        assert!(!super::should_refresh_podcasts_on_launch(true, true, 0));
+        assert!(super::should_refresh_podcasts_on_launch(true, true, 2));
+        assert!(!super::should_refresh_podcasts_on_launch(false, true, 2));
         assert_eq!(
             args.matches("--unsafely-treat-insecure-origin-as-secure=")
                 .count(),
