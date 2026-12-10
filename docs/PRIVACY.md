@@ -56,6 +56,7 @@ Notes:
 * Reading the clipboard for a playlist link (import dialog) happens locally; the text is not sent
   anywhere unless it is a supported link and you continue.
 * **Watched local music folders** (Settings > Storage) are scanned strictly on your computer's local filesystem (`50,000` file cap, depth `12`, skipping symlinks, hidden/system files, and temporary files). File paths, metadata, and scan results never leave your device and make zero network requests.
+* **Podcasts** (opt-in, off by default): searching uses `itunes.apple.com`; subscribing, refreshing, cover art caching, and streaming/downloading contact the RSS feed URLs and media enclosure hosts you subscribe to (HTTP/HTTPS, public IPs pinned on every redirect hop). Those hosts see your IP address when your device fetches feeds, covers, or audio.
 * Access to YouTube is governed by YouTube's own terms of service. Whytify is not affiliated with
   YouTube, Google, Spotify or LRCLIB.
 

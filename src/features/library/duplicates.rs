@@ -46,6 +46,7 @@ fn source_label(id: &str) -> &'static str {
         Some(ProviderId::Jamendo) => "Jamendo",
         Some(ProviderId::InternetArchive) => "Internet Archive",
         Some(ProviderId::Radio) => "Radio",
+        Some(ProviderId::Podcast) => "Podcast",
         None => "Unknown",
     }
 }

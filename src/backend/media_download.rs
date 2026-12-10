@@ -148,7 +148,8 @@ impl Media {
         quality: &str,
         track: Value,
     ) -> Result<u64, MediaError> {
-        if !video_key(key) {
+        let is_pod = crate::backend::provider::is_podcast_id(key);
+        if !video_key(key) && !is_pod {
             return Err(MediaError::InvalidTrackId);
         }
         let dir = self.downloads_dir();
@@ -164,6 +165,9 @@ impl Media {
         let Some(_flight) = FlightGuard::claim(key) else {
             return Err(MediaError::Io("download already running".into()));
         };
+        if is_pod {
+            return self.download_podcast(key, track).await;
+        }
         if super::soundcloud_id(key).is_some() {
             return self.download_soundcloud(key, track).await;
         }
@@ -230,6 +234,93 @@ impl Media {
         self.keep_download(key, &part, &mime, bytes, track, None)
             .await?;
         Ok(bytes)
+    }
+
+    /// Download a podcast episode (1 GB cap, free-space check from Content-Length, ID-only filename).
+    async fn download_podcast(&self, key: &str, track: Value) -> Result<u64, MediaError> {
+        use futures_util::StreamExt;
+        use std::sync::atomic::Ordering::Relaxed;
+
+        const PODCAST_MAX_BYTES: u64 = 1024 * 1024 * 1024;
+        let ep = crate::backend::podcasts::registered_episode(key)
+            .or_else(|| {
+                crate::store::podcasts()
+                    .get()
+                    .find_episode(key)
+                    .map(|(_, e)| e.clone())
+            })
+            .ok_or(MediaError::Unavailable)?;
+
+        let dir = self.downloads_dir();
+        let (resp, _) = crate::backend::radio::open_pinned_with_headers(&ep.audio_url, &[]).await?;
+        let content_len = resp.content_length();
+        if let Some(len) = content_len {
+            if len > PODCAST_MAX_BYTES {
+                return Err(MediaError::BadResponse);
+            }
+            if let Some(avail) = crate::backend::tag_editor::available_space_bytes(&dir) {
+                if avail < len.saturating_add(1024 * 1024) {
+                    return Err(MediaError::Io("not enough free disk space".into()));
+                }
+            }
+            TOTAL.store(len, Relaxed);
+        } else {
+            TOTAL.store(0, Relaxed);
+        }
+        GOT.store(0, Relaxed);
+
+        let mime = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("audio/mpeg")
+            .split(';')
+            .next()
+            .unwrap_or("audio/mpeg")
+            .trim()
+            .to_owned();
+        if mime.eq_ignore_ascii_case("text/html") {
+            return Err(MediaError::BadResponse);
+        }
+
+        let epoch = CANCEL_EPOCH.load(std::sync::atomic::Ordering::SeqCst);
+        let part = dir.join(format!("{key}.part"));
+        let mut file = tokio::fs::File::create(&part).await?;
+        let mut stream = resp.bytes_stream();
+        let mut total_written = 0u64;
+        while let Some(chunk) = stream.next().await {
+            if cancelled_since(epoch) {
+                drop(file);
+                let _ = tokio::fs::remove_file(&part).await;
+                return Err(MediaError::Io("cancelled".into()));
+            }
+            let chunk = match chunk {
+                Ok(c) => c,
+                Err(e) => {
+                    drop(file);
+                    let _ = tokio::fs::remove_file(&part).await;
+                    return Err(net(e));
+                }
+            };
+            total_written = total_written.saturating_add(chunk.len() as u64);
+            if total_written > PODCAST_MAX_BYTES {
+                drop(file);
+                let _ = tokio::fs::remove_file(&part).await;
+                return Err(MediaError::BadResponse);
+            }
+            if let Err(e) = file.write_all(&chunk).await {
+                drop(file);
+                let _ = tokio::fs::remove_file(&part).await;
+                return Err(e.into());
+            }
+            GOT.store(total_written, Relaxed);
+        }
+        file.flush().await?;
+        drop(file);
+
+        self.keep_download(key, &part, &mime, total_written, track, None)
+            .await?;
+        Ok(total_written)
     }
 
     /// Stream `url` into `path` chunk by chunk; the byte count on success.

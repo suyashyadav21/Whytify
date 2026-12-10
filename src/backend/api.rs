@@ -1092,6 +1092,121 @@ pub async fn ytdlp_adopt(src: std::path::PathBuf) -> ApiResult<ytdlp::Installed>
     Ok(run(async move { ytdlp::adopt(&src).await }).await??)
 }
 
+/// Search podcasts via the iTunes Search API (opt-in; returns empty when disabled).
+pub async fn podcast_search(query: String) -> ApiResult<Vec<super::podcasts::PodcastSearchResult>> {
+    if !crate::store::settings().get().podcasts_enabled {
+        return Ok(Vec::new());
+    }
+    Ok(run(async move { super::podcasts::search_itunes(&query).await }).await??)
+}
+
+/// Subscribe to a podcast RSS/Atom feed, cache its cover art, and persist to `podcasts.json`.
+pub async fn podcast_subscribe(feed_url: String) -> ApiResult<crate::store::podcasts::PodcastFeed> {
+    let b = backend_ref()?;
+    let covers_dir = b.media.covers_dir();
+    let outcome = run(async move {
+        let out = super::podcasts::fetch_and_parse_feed(&feed_url, None, None).await?;
+        let super::podcasts::FeedFetchOutcome::Updated(feed) = out else {
+            return Err(super::error::MediaError::BadResponse);
+        };
+        let mut feed = *feed;
+        if let Some(ref cov) = feed.cover_url {
+            feed.cover_file = super::podcasts::fetch_and_cache_cover(cov, &covers_dir).await;
+        }
+        Ok::<_, super::error::MediaError>(feed)
+    })
+    .await??;
+    let _ = crate::store::podcasts().update(|s| {
+        let mut next = s.clone();
+        next.upsert_feed(outcome.clone());
+        next
+    });
+    super::podcasts::remember_episodes(&crate::store::podcasts().get().feeds);
+    Ok(outcome)
+}
+
+/// Refresh a single subscribed podcast feed using conditional GET (`ETag` / `If-Modified-Since`).
+pub async fn podcast_refresh_feed(feed_url: String) -> ApiResult<bool> {
+    let b = backend_ref()?;
+    let covers_dir = b.media.covers_dir();
+    let (etag, last_mod) = {
+        let store = crate::store::podcasts().get();
+        store
+            .feeds
+            .iter()
+            .find(|f| f.url == feed_url)
+            .map(|f| (f.etag.clone(), f.last_modified.clone()))
+            .unwrap_or((None, None))
+    };
+    let outcome = run(async move {
+        let out =
+            super::podcasts::fetch_and_parse_feed(&feed_url, etag.as_deref(), last_mod.as_deref())
+                .await?;
+        match out {
+            super::podcasts::FeedFetchOutcome::NotModified => {
+                Ok::<_, super::error::MediaError>(None)
+            }
+            super::podcasts::FeedFetchOutcome::Updated(feed) => {
+                let mut feed = *feed;
+                if let Some(ref cov) = feed.cover_url {
+                    feed.cover_file =
+                        super::podcasts::fetch_and_cache_cover(cov, &covers_dir).await;
+                }
+                Ok(Some(feed))
+            }
+        }
+    })
+    .await??;
+    let Some(feed) = outcome else {
+        return Ok(false);
+    };
+    let _ = crate::store::podcasts().update(|s| {
+        let mut next = s.clone();
+        next.upsert_feed(feed);
+        next
+    });
+    super::podcasts::remember_episodes(&crate::store::podcasts().get().feeds);
+    Ok(true)
+}
+
+/// Sequentially refresh all subscribed podcast feeds (one at a time, low priority).
+pub async fn podcast_refresh_all() -> usize {
+    let urls: Vec<String> = crate::store::podcasts()
+        .get()
+        .feeds
+        .iter()
+        .map(|f| f.url.clone())
+        .collect();
+    let mut updated = 0usize;
+    for url in urls {
+        if podcast_refresh_feed(url).await.unwrap_or(false) {
+            updated += 1;
+        }
+    }
+    updated
+}
+
+/// Register stored podcast episodes in memory so `Media::resolve` can stream them.
+pub fn podcast_register_episodes() {
+    super::podcasts::remember_episodes(&crate::store::podcasts().get().feeds);
+}
+
+/// URL for a cached podcast cover file served via the local proxy.
+pub fn podcast_cover_proxy_url(file_name: &str) -> String {
+    let Ok(b) = backend_ref() else {
+        return String::new();
+    };
+    format!("{}/cover-{file_name}", b.media.base_url())
+}
+
+pub fn podcast_is_no_range(track_id: &str) -> bool {
+    super::podcasts::is_no_range_podcast(track_id)
+}
+
+pub fn podcast_clear_no_range(track_id: &str) {
+    super::podcasts::clear_no_range_podcast(track_id);
+}
+
 #[cfg(test)]
 mod browse_id_tests {
     use super::browse_list_id;

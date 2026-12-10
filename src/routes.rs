@@ -6,6 +6,7 @@
 use dioxus::prelude::*;
 
 use crate::features::library::{DuplicatesPage, SmartPlaylist};
+use crate::features::podcasts::PodcastsPage;
 use crate::features::radio::RadioPage;
 use crate::features::shell::pages::{
     Album, Artist, Home, Library, Playlist, Search, Settings, Stats,
@@ -44,6 +45,8 @@ pub enum Route {
         Stats {},
         #[route("/radio")]
         RadioPage {},
+        #[route("/podcasts")]
+        PodcastsPage {},
 }
 
 impl Route {

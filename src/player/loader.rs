@@ -34,10 +34,39 @@ pub(super) fn start_current(start_secs: f64, autoplay: bool) {
         c.ended = false;
         c.generation
     });
-    *POSITION.write() = start_secs;
+    let mut effective_start = start_secs;
+    if crate::backend::provider::is_podcast_id(&track.id) {
+        api::podcast_clear_no_range(&track.id);
+        let pod = store::podcasts().get();
+        if effective_start <= 0.0 {
+            if let Some((_, ep)) = pod.find_episode(&track.id) {
+                if !ep.played && ep.resume_ms > 0 {
+                    effective_start = ep.resume_ms as f64 / 1000.0;
+                }
+            }
+        }
+        if let Some(sp) = pod.feed_speed_for_episode(&track.id) {
+            if (f64::from(sp) - 1.0).abs() > 0.01 {
+                super::effects::apply_transient_speed(f64::from(sp));
+            } else {
+                super::effects::restore_transient_preset();
+            }
+        } else {
+            super::effects::restore_transient_preset();
+        }
+    } else {
+        super::effects::restore_transient_preset();
+    }
+    *POSITION.write() = effective_start;
     *DURATION.write() = track.duration_ms as f64 / 1000.0;
     set_status(Status::Loading);
-    spawn_forever(load_task(generation, track, start_secs, autoplay, false));
+    spawn_forever(load_task(
+        generation,
+        track,
+        effective_start,
+        autoplay,
+        false,
+    ));
 }
 
 async fn load_task(generation: u64, track: Track, start: f64, autoplay: bool, fresh: bool) {

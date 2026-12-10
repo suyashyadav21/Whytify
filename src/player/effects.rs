@@ -633,6 +633,13 @@ impl TransientPresetState {
         current.with_playlist_preset(preset)
     }
 
+    pub fn apply_speed(&mut self, current: Fx, speed: f64) -> Fx {
+        if self.backup.is_none() {
+            self.backup = Some(current);
+        }
+        current.with_speed(speed)
+    }
+
     pub fn on_manual_edit(&mut self) {
         self.backup = None;
     }
@@ -676,6 +683,16 @@ pub fn set_track_loudness(loudness: TrackLoudness) {
 pub fn apply_transient_preset(preset: &crate::model::PlaylistFxPreset) {
     let cur = *FX.peek();
     let next = TRANSIENT.with(|s| s.borrow_mut().apply(cur, preset));
+    if next != cur {
+        *FX.write() = next;
+        engine::send(next.to_message());
+    }
+}
+
+/// Apply a podcast's preferred speed transiently in memory without writing `settings.json`.
+pub fn apply_transient_speed(speed: f64) {
+    let cur = *FX.peek();
+    let next = TRANSIENT.with(|s| s.borrow_mut().apply_speed(cur, speed));
     if next != cur {
         *FX.write() = next;
         engine::send(next.to_message());
@@ -818,6 +835,15 @@ mod peq_tests {
         let _active2 = state.apply(initial, &preset);
         state.on_manual_edit();
         assert_eq!(state.restore(), None);
+
+        // Podcast transient speed: applies speed without touching settings, restores on music.
+        let mut pod_state = TransientPresetState::default();
+        let pod_fx = pod_state.apply_speed(initial, 1.5);
+        assert!((pod_fx.speed - 1.5).abs() < 1e-6);
+        assert_eq!(pod_state.restore(), Some(initial));
+        let _ = pod_state.apply_speed(initial, 1.5);
+        pod_state.on_manual_edit();
+        assert_eq!(pod_state.restore(), None);
 
         let _ = std::fs::remove_dir_all(&d);
     }

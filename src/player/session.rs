@@ -211,6 +211,39 @@ pub fn on_play_tick(pos: f64, duration_secs: f64) {
             crate::backend::api::record_scrobble(&track, started_at, cfg);
         }
     }
+    if let Some(track) = controller::current_track() {
+        if crate::backend::provider::is_podcast_id(track.id.as_ref()) {
+            record_podcast_progress(track.id.as_ref(), pos, duration_secs);
+        }
+    }
+}
+
+fn record_podcast_progress(id: &str, pos_secs: f64, duration_secs: f64) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static LAST_SAVED_MS: AtomicU64 = AtomicU64::new(0);
+
+    let pos_ms = (pos_secs.max(0.0) * 1000.0).round() as u64;
+    let dur_ms = (duration_secs.max(0.0) * 1000.0).round() as u64;
+    let near_end =
+        dur_ms > 0 && (pos_ms as f64 / dur_ms as f64) >= crate::store::podcasts::PLAYED_RATIO;
+    let prev = LAST_SAVED_MS.load(Ordering::Relaxed);
+    if !near_end && pos_ms.abs_diff(prev) < 5_000 {
+        return;
+    }
+    LAST_SAVED_MS.store(pos_ms, Ordering::Relaxed);
+
+    let mut newly_played = false;
+    let _ = store::podcasts().update(|s| {
+        let mut next = s.clone();
+        newly_played = next.record_progress(id, pos_ms, dur_ms);
+        next
+    });
+    if newly_played && store::settings().get().podcast_delete_after_played {
+        let ep_id = id.to_owned();
+        dioxus::prelude::spawn(async move {
+            let _ = crate::backend::api::remove_download(&ep_id).await;
+        });
+    }
 }
 
 /// Called when the user presses Next at `position` seconds.

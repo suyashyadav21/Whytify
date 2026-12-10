@@ -62,7 +62,7 @@ fn matches_source(track: &Track, provider: SmartSource) -> bool {
         Some(ProviderId::Audius) => SmartSource::Audius,
         Some(ProviderId::Jamendo) => SmartSource::Jamendo,
         Some(ProviderId::InternetArchive) => SmartSource::InternetArchive,
-        Some(ProviderId::Radio) | None => return false,
+        Some(ProviderId::Radio | ProviderId::Podcast) | None => return false,
     };
     mapped == provider
 }

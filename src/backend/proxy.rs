@@ -43,6 +43,11 @@ pub(super) enum Input {
         track_id: String,
         url: String,
     },
+    /// User-initiated Podcast episode stream with public-IP pinning & Range forwarding.
+    PodcastStream {
+        track_id: String,
+        url: String,
+    },
     /// A file in our own cache folder (trusted path).
     File(PathBuf),
     /// A user-added music file: re-validated every time it is served.
@@ -174,16 +179,26 @@ async fn serve(
     headers: &HeaderMap,
     method: &Method,
 ) -> Result<Response, MediaError> {
-    // Covers of local files: only `cover-<16 hex>` from our own covers folder.
-    if let Some(hash) = key.strip_prefix("cover-") {
-        if !crate::backend::local_tags::valid_cover_hash(hash) {
+    // Covers of local files (`cover-<16 hex>`) or podcasts (`podcov-<16 hex>.(jpg|png|webp|gif)`).
+    if let Some(rest) = key.strip_prefix("cover-") {
+        let (file_name, mime) = if crate::backend::local_tags::valid_cover_hash(rest) {
+            (format!("{rest}.jpg"), "image/jpeg")
+        } else if crate::features::settings::wipe::is_cover_file(rest) {
+            let mime = match rest.rsplit('.').next() {
+                Some("png") => "image/png",
+                Some("webp") => "image/webp",
+                Some("gif") => "image/gif",
+                _ => "image/jpeg",
+            };
+            (rest.to_owned(), mime)
+        } else {
             return Err(MediaError::InvalidTrackId);
-        }
-        let path = media.covers_dir().join(format!("{hash}.jpg"));
+        };
+        let path = media.covers_dir().join(file_name);
         if !tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_file()) {
             return Ok(StatusCode::NOT_FOUND.into_response());
         }
-        let mut response = serve_file(&path, "image/jpeg", None, method).await?;
+        let mut response = serve_file(&path, mime, None, method).await?;
         // Content-addressed: the same name always holds the same picture.
         response.headers_mut().insert(
             header::CACHE_CONTROL,
@@ -203,6 +218,9 @@ async fn serve(
         }
         Input::RadioStream { track_id, url } => {
             crate::backend::radio::serve_radio_stream(track_id, url).await
+        }
+        Input::PodcastStream { track_id, url } => {
+            crate::backend::podcasts::serve_podcast_stream(track_id, url, range).await
         }
         Input::File(path) => serve_file(&path, &ticket.mime, range, method).await,
         Input::Local(path) => {

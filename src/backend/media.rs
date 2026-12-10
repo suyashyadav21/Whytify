@@ -62,7 +62,7 @@ fn force_fail_matches(provider: super::provider::ProviderId, val: &str) -> bool 
         ProviderId::Audius => target == "audius",
         ProviderId::Jamendo => target == "jamendo",
         ProviderId::InternetArchive => target == "archive" || target == "ia",
-        ProviderId::Local | ProviderId::Radio => false,
+        ProviderId::Local | ProviderId::Radio | ProviderId::Podcast => false,
     }
 }
 
@@ -326,6 +326,30 @@ impl Media {
                         None,
                     ),
                     "radio",
+                ));
+            }
+            Some(ProviderId::Podcast) => {
+                if let Some((path, mime)) = self.downloaded_file(key).await {
+                    return Ok((self.grant(Input::File(path), mime, None), "download"));
+                }
+                let ep = super::podcasts::registered_episode(key)
+                    .or_else(|| {
+                        crate::store::podcasts()
+                            .get()
+                            .find_episode(key)
+                            .map(|(_, e)| e.clone())
+                    })
+                    .ok_or(MediaError::Unavailable)?;
+                return Ok((
+                    self.grant(
+                        Input::PodcastStream {
+                            track_id: key.to_owned(),
+                            url: ep.audio_url,
+                        },
+                        "audio/mpeg".into(),
+                        None,
+                    ),
+                    "podcast",
                 ));
             }
             Some(

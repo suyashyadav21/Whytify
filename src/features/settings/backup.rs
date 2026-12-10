@@ -26,7 +26,12 @@ async fn export() -> Result<bool, String> {
         return Ok(false);
     };
     store::flush_all();
-    let doc = backup::to_backup(&store::settings().get(), &store::library().get(), now_ms());
+    let doc = backup::to_backup_with_podcasts(
+        &store::settings().get(),
+        &store::library().get(),
+        Some(&store::podcasts().get()),
+        now_ms(),
+    );
     let bytes = serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?;
     tokio::fs::write(file.path(), bytes)
         .await
@@ -60,9 +65,13 @@ async fn import() -> Result<bool, String> {
     let bytes = tokio::fs::read(file.path())
         .await
         .map_err(|e| e.to_string())?;
-    let (settings, library) = backup::from_backup(&bytes).map_err(|e| error_text(&e))?;
+    let (settings, library, podcasts) =
+        backup::from_backup_with_podcasts(&bytes).map_err(|e| error_text(&e))?;
     if store::settings().update(|_| settings).is_err() {
         return Err(t("error.store.write"));
+    }
+    if let Some(p) = podcasts {
+        let _ = store::podcasts().update(|_| p);
     }
     // The queue that is playing now stays; everything else comes from the backup.
     let queue = store::library().get().last_queue.clone();

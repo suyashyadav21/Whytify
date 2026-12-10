@@ -20,6 +20,7 @@ pub mod lyrics_ytm;
 pub mod media;
 pub mod palette;
 mod palette_net;
+pub mod podcasts;
 pub mod provider;
 pub mod providers;
 mod proxy;

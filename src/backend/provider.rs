@@ -36,6 +36,7 @@ pub enum ProviderId {
     Jamendo,
     InternetArchive,
     Radio,
+    Podcast,
 }
 
 impl ProviderId {
@@ -48,6 +49,7 @@ impl ProviderId {
             Self::Jamendo => "jamendo",
             Self::InternetArchive => "ia",
             Self::Radio => "radio",
+            Self::Podcast => "podcast",
         }
     }
 
@@ -59,7 +61,8 @@ impl ProviderId {
             Self::Audius => "Audius",
             Self::Jamendo => "Jamendo",
             Self::InternetArchive => "Internet Archive",
-            Self::Radio => "Radio",
+            Self::Radio => "Internet Radio",
+            Self::Podcast => "Podcast",
         }
     }
 }
@@ -121,6 +124,9 @@ pub fn route_id(id: &str) -> Option<ProviderId> {
     }
     if is_radio_id(id) {
         return Some(ProviderId::Radio);
+    }
+    if is_podcast_id(id) {
+        return Some(ProviderId::Podcast);
     }
     if let Some(rest) = id.strip_prefix("ia-") {
         return (!rest.is_empty()).then_some(ProviderId::InternetArchive);

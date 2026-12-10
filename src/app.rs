@@ -114,6 +114,19 @@ pub fn App() -> Element {
     crate::features::settings::boot::use_custom_style();
     crate::features::discord::use_discord_presence();
     use_hook(crate::features::downloads::refresh);
+    use_hook(|| {
+        crate::backend::api::podcast_register_episodes();
+        spawn(async {
+            tokio::time::sleep(std::time::Duration::from_secs(12)).await;
+            let cfg = crate::store::settings().get();
+            if cfg.podcasts_enabled
+                && cfg.podcast_refresh_on_launch
+                && !crate::store::podcasts().get().feeds.is_empty()
+            {
+                let _ = crate::backend::api::podcast_refresh_all().await;
+            }
+        });
+    });
     rsx! {
         crate::theme::Backdrop {}
         Router::<Route> {}

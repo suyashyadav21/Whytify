@@ -52,6 +52,10 @@ ebur128 = "0.1"
 keyring = { version = "4.2", features = ["windows-native-keyring-store"] }
 # Last.fm API request signature MD5. MIT OR Apache-2.0.
 md-5 = "0.11"
+# Safe RSS/OPML XML parser (no DTD/entity expansion). MIT OR Apache-2.0.
+roxmltree = "0.20"
+# Charset decoder for non-UTF-8 podcast RSS feeds (already in Cargo.lock).
+encoding_rs = "0.8"
 
 [profile.dev]
 debug = 0

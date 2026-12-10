@@ -16,6 +16,7 @@ enum NavKind {
     Home,
     Library,
     Radio,
+    Podcasts,
     Stats,
     Settings,
 }
@@ -28,6 +29,7 @@ impl NavKind {
                 tab: "playlists".into(),
             },
             NavKind::Radio => Route::RadioPage {},
+            NavKind::Podcasts => Route::PodcastsPage {},
             NavKind::Stats => Route::Stats {},
             NavKind::Settings => Route::Settings {
                 section: "general".into(),
@@ -41,6 +43,7 @@ impl NavKind {
             (NavKind::Home, Route::Home {})
                 | (NavKind::Library, Route::Library { .. })
                 | (NavKind::Radio, Route::RadioPage {})
+                | (NavKind::Podcasts, Route::PodcastsPage {})
                 | (NavKind::Stats, Route::Stats {})
                 | (NavKind::Settings, Route::Settings { .. })
         )
@@ -94,6 +97,7 @@ pub fn Sidebar() -> Element {
                 NavLink { kind: NavKind::Home, icon: "house", label: t("nav.home") }
                 NavLink { kind: NavKind::Library, icon: "library", label: t("nav.library") }
                 NavLink { kind: NavKind::Radio, icon: "globe", label: t("radio.title") }
+                NavLink { kind: NavKind::Podcasts, icon: "mic-vocal", label: t("podcasts.title") }
                 NavLink { kind: NavKind::Stats, icon: "chart-column", label: t("stats.title") }
             }
             if !crate::features::settings::boot::CUSTOM.read().sidebar_playlists {

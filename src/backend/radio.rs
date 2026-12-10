@@ -349,12 +349,27 @@ pub async fn open_pinned_stream(
     initial_url: &str,
     send_icy: bool,
 ) -> Result<(reqwest::Response, String), MediaError> {
-    open_pinned_stream_inner(initial_url, send_icy, false).await
+    let headers = if send_icy {
+        vec![("Icy-MetaData", "1")]
+    } else {
+        Vec::new()
+    };
+    open_pinned_stream_inner(initial_url, &headers, false).await
+}
+
+/// Fetch `initial_url` with custom request headers (e.g. `Range`, `If-None-Match`,
+/// `If-Modified-Since`) under the same public-IP pinning & redirect cap.
+/// Returns `304 Not Modified` as `Ok` so conditional GET callers can skip parsing.
+pub async fn open_pinned_with_headers(
+    initial_url: &str,
+    headers: &[(&str, &str)],
+) -> Result<(reqwest::Response, String), MediaError> {
+    open_pinned_stream_inner(initial_url, headers, false).await
 }
 
 async fn open_pinned_stream_inner(
     initial_url: &str,
-    send_icy: bool,
+    headers: &[(&str, &str)],
     allow_loopback_test: bool,
 ) -> Result<(reqwest::Response, String), MediaError> {
     let mut current = initial_url.to_owned();
@@ -369,8 +384,8 @@ async fn open_pinned_stream_inner(
             .build()
             .map_err(|_| MediaError::Network("client".into()))?;
         let mut req = client.get(url.as_str());
-        if send_icy {
-            req = req.header("Icy-MetaData", "1");
+        for (k, v) in headers {
+            req = req.header(*k, *v);
         }
         let resp = tokio::time::timeout(HEADER_TIMEOUT, req.send())
             .await
@@ -387,7 +402,7 @@ async fn open_pinned_stream_inner(
             current = next.into();
             continue;
         }
-        if !resp.status().is_success() {
+        if !resp.status().is_success() && resp.status() != reqwest::StatusCode::NOT_MODIFIED {
             return Err(MediaError::BadResponse);
         }
         return Ok((resp, current));
@@ -530,7 +545,8 @@ async fn serve_radio_stream_inner(
     resolved: String,
     allow_loopback_test: bool,
 ) -> Result<Response, MediaError> {
-    let (resp, final_url) = open_pinned_stream_inner(&resolved, true, allow_loopback_test).await?;
+    let (resp, final_url) =
+        open_pinned_stream_inner(&resolved, &[("Icy-MetaData", "1")], allow_loopback_test).await?;
     let ct = resp
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -591,7 +607,13 @@ async fn serve_radio_stream_inner(
                     st.reconnects += 1;
                     let delay = Duration::from_secs((1u64 << (st.reconnects - 1)).min(4));
                     tokio::time::sleep(delay).await;
-                    match open_pinned_stream_inner(&st.url, true, st.allow_loopback_test).await {
+                    match open_pinned_stream_inner(
+                        &st.url,
+                        &[("Icy-MetaData", "1")],
+                        st.allow_loopback_test,
+                    )
+                    .await
+                    {
                         Ok((new_resp, _)) => {
                             let new_metaint = new_resp
                                 .headers()

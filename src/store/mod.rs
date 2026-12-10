@@ -11,6 +11,7 @@ mod handle;
 pub mod library;
 mod library_io;
 pub mod persist;
+pub mod podcasts;
 pub mod settings;
 pub mod versioned;
 
@@ -18,6 +19,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 pub use library::Library;
+pub use podcasts::PodcastsStore;
 pub use settings::{
     AudioQuality, DoubleClickAction, LanguagePref, ReverbPreset, Settings, SettingsChange,
     ThemePref, ACCENT_IDS,
@@ -26,6 +28,7 @@ pub use versioned::{Store, StoreError};
 
 static SETTINGS: OnceLock<Store<Settings>> = OnceLock::new();
 static LIBRARY: OnceLock<Store<Library>> = OnceLock::new();
+static PODCASTS: OnceLock<Store<PodcastsStore>> = OnceLock::new();
 
 /// Global settings store (opened from the data directory on first use).
 pub fn settings() -> &'static Store<Settings> {
@@ -35,6 +38,11 @@ pub fn settings() -> &'static Store<Settings> {
 /// Global library store (opened from the data directory on first use).
 pub fn library() -> &'static Store<Library> {
     LIBRARY.get_or_init(|| Store::open(crate::backend::data_dir()))
+}
+
+/// Global podcasts store (opened from the data directory on first use).
+pub fn podcasts() -> &'static Store<PodcastsStore> {
+    PODCASTS.get_or_init(|| Store::open(crate::backend::data_dir()))
 }
 
 /// Whether the stores are usable; a calm banner shows `read_only` (see `features::store_health`).

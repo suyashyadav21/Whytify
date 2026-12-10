@@ -367,6 +367,13 @@ pub fn seek_to(seconds: f64) {
     });
     *POSITION.write() = target;
     if with_core(|c| c.loaded) {
+        if current_track().is_some_and(|t| {
+            crate::backend::provider::is_podcast_id(&t.id)
+                && crate::backend::api::podcast_is_no_range(&t.id)
+        }) {
+            crate::ui::toast(crate::i18n::t("podcasts.no_range_seek"));
+            return;
+        }
         engine::seek(target);
     } else {
         with_core(|c| c.resume_secs = target);

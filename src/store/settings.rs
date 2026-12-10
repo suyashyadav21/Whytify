@@ -412,6 +412,15 @@ pub struct Settings {
     /// Send anonymous Radio Browser click counts when starting a station (opt-in, off by default).
     #[serde(default, deserialize_with = "lenient")]
     pub radio_click_counting: bool,
+    /// Enable Podcasts directory, RSS subscriptions & playback (opt-in, off by default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub podcasts_enabled: bool,
+    /// Refresh subscribed podcast feeds in the background 12 s after launch (off by default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub podcast_refresh_on_launch: bool,
+    /// Delete downloaded podcast episode files after they are marked played (off by default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub podcast_delete_after_played: bool,
     /// Show the current song as "Listening to" in Discord (opt-in; talks only to local Discord).
     #[serde(deserialize_with = "lenient")]
     pub discord_enabled: bool,
@@ -487,6 +496,9 @@ impl Default for Settings {
             scrobble_clean_titles: false,
             radio_enabled: false,
             radio_click_counting: false,
+            podcasts_enabled: false,
+            podcast_refresh_on_launch: false,
+            podcast_delete_after_played: false,
             discord_enabled: false,
             discord_app_id: String::new(),
             provider_audius: false,
@@ -541,6 +553,9 @@ pub enum SettingsChange {
     ScrobbleCleanTitles(bool),
     RadioEnabled(bool),
     RadioClickCounting(bool),
+    PodcastsEnabled(bool),
+    PodcastRefreshOnLaunch(bool),
+    PodcastDeleteAfterPlayed(bool),
     DiscordEnabled(bool),
     DiscordAppId(String),
     ProviderAudius(bool),
@@ -603,6 +618,9 @@ impl Settings {
             SettingsChange::ScrobbleCleanTitles(v) => next.scrobble_clean_titles = v,
             SettingsChange::RadioEnabled(v) => next.radio_enabled = v,
             SettingsChange::RadioClickCounting(v) => next.radio_click_counting = v,
+            SettingsChange::PodcastsEnabled(v) => next.podcasts_enabled = v,
+            SettingsChange::PodcastRefreshOnLaunch(v) => next.podcast_refresh_on_launch = v,
+            SettingsChange::PodcastDeleteAfterPlayed(v) => next.podcast_delete_after_played = v,
             SettingsChange::DiscordEnabled(v) => next.discord_enabled = v,
             SettingsChange::DiscordAppId(v) => {
                 next.discord_app_id = v.trim().chars().take(64).collect();
@@ -689,7 +707,7 @@ fn sanitize_peq_presets(presets: Vec<PeqPreset>) -> Vec<PeqPreset> {
 
 impl Versioned for Settings {
     const FILE: &'static str = "settings.json";
-    const VERSION: u32 = 11;
+    const VERSION: u32 = 12;
 
     /// v0 files used `lang` (a code), `dark` (bool) and `cache_mb`.
     /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo`;
@@ -760,6 +778,13 @@ impl Versioned for Settings {
         if from <= 10 {
             o.entry("radio_enabled").or_insert(Value::Bool(false));
             o.entry("radio_click_counting")
+                .or_insert(Value::Bool(false));
+        }
+        if from <= 11 {
+            o.entry("podcasts_enabled").or_insert(Value::Bool(false));
+            o.entry("podcast_refresh_on_launch")
+                .or_insert(Value::Bool(false));
+            o.entry("podcast_delete_after_played")
                 .or_insert(Value::Bool(false));
         }
         doc
@@ -1186,6 +1211,21 @@ mod tests {
         assert!(!s.radio_enabled);
         assert!(!s.radio_click_counting);
         assert!(s.scrobble_lb_enabled);
+    }
+
+    #[test]
+    fn v11_settings_migrates_to_v12_with_podcasts_off() {
+        let d = dir();
+        std::fs::write(
+            d.join("settings.json"),
+            br#"{"version":11,"radio_enabled":true}"#,
+        )
+        .unwrap();
+        let s = Store::<Settings>::open(&d).get();
+        assert!(!s.podcasts_enabled);
+        assert!(!s.podcast_refresh_on_launch);
+        assert!(!s.podcast_delete_after_played);
+        assert!(s.radio_enabled);
     }
 }
 

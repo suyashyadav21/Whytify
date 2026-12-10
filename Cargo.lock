@@ -1674,7 +1674,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -3884,7 +3884,7 @@ version = "0.7.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "680998035259dcfcafe653688bf2aa6d3e2dc05e98be6ab46afb089dc84f1df8"
 dependencies = [
- "proc-macro-crate 2.0.2",
+ "proc-macro-crate 3.5.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -5110,6 +5110,12 @@ dependencies = [
  "untrusted",
  "windows-sys 0.52.0",
 ]
+
+[[package]]
+name = "roxmltree"
+version = "0.20.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
 
 [[package]]
 name = "rustc-hash"
@@ -7075,6 +7081,7 @@ dependencies = [
  "directories",
  "discord-rich-presence",
  "ebur128",
+ "encoding_rs",
  "flate2",
  "futures-util",
  "getrandom 0.4.3",
@@ -7087,6 +7094,7 @@ dependencies = [
  "reqwest 0.12.28",
  "reqwest 0.13.5",
  "rfd",
+ "roxmltree",
  "rustls",
  "serde",
  "serde_json",

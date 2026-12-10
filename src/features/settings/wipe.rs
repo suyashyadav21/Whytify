@@ -42,18 +42,29 @@ fn is_version_backup(s: &str) -> bool {
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// `<track id>.audio | .json | .part` (11-char video ids and `sc-<digits>` SoundCloud ids)
+/// `<track id>.audio | .json | .part` (11-char video ids, `sc-<digits>`, `pod-<16 hex>`)
 pub fn is_cache_file(name: &str) -> bool {
     let Some((stem, ext)) = name.rsplit_once('.') else {
         return false;
     };
-    crate::backend::media::video_key(stem) && matches!(ext, "audio" | "json" | "part")
+    (crate::backend::media::video_key(stem) || crate::backend::provider::is_podcast_id(stem))
+        && matches!(ext, "audio" | "json" | "part")
 }
 
-/// `<16 hex>.jpg`: a cover thumbnail of a local file.
+/// `<16 hex>.jpg` or `podcov-<16 hex>.(jpg|png|webp|gif)`: a cover thumbnail of a local file or podcast.
 pub fn is_cover_file(name: &str) -> bool {
-    name.strip_suffix(".jpg")
-        .is_some_and(crate::backend::local_tags::valid_cover_hash)
+    if let Some(stem) = name.strip_suffix(".jpg") {
+        if crate::backend::local_tags::valid_cover_hash(stem) {
+            return true;
+        }
+    }
+    let Some((stem, ext)) = name.rsplit_once('.') else {
+        return false;
+    };
+    matches!(ext, "jpg" | "png" | "webp" | "gif")
+        && stem
+            .strip_prefix("podcov-")
+            .is_some_and(crate::backend::local_tags::valid_cover_hash)
 }
 
 /// `library-pre-merge-<ts>.json`: pre-merge library backup.
