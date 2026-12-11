@@ -287,9 +287,9 @@ fn debug_log_event(ev: &DeviceEvent, decision: WatchDecision) {
                 .map(short_id)
                 .unwrap_or_else(|| "-".into()),
         ),
-        DeviceEvent::Heartbeat { .. }
-        | DeviceEvent::UserPaused { .. }
-        | DeviceEvent::EnginePaused { .. } => return,
+        DeviceEvent::EnginePaused { .. } => ("engine_paused", "-", "-".into()),
+        DeviceEvent::UserPaused { .. } => ("user_paused", "-", "-".into()),
+        DeviceEvent::Heartbeat { .. } => return,
     };
     let (act, reason) = match decision {
         WatchDecision::Pause(r) => ("pause", r),

@@ -6,8 +6,8 @@ use dioxus::prelude::*;
 
 use super::rows::{Card, SectionTitle, ToggleRow};
 use crate::features::shell::global_hotkeys::{
-    action_label_key, apply_to_window, default_combo, from_browser_key_event, suggested_defaults,
-    HOTKEY_ERRORS, RECORDING_HOTKEY,
+    action_label_key, apply_to_window, default_combo, from_browser_key_event, set_recording,
+    suggested_defaults, HOTKEY_ERRORS,
 };
 use crate::features::shell::shortcut_list::SHORTCUTS;
 use crate::i18n::t;
@@ -65,7 +65,7 @@ pub fn Shortcuts() -> Element {
                 on_change: {
                     let win = use_window();
                     move |v| {
-                        *RECORDING_HOTKEY.write() = false;
+                        set_recording(false);
                         recording_for.set(None);
                         local_errors.write().clear();
                         let _ = store::settings().update(|s| s.apply(SettingsChange::GlobalHotkeysEnabled(v)));
@@ -122,12 +122,12 @@ pub fn Shortcuts() -> Element {
                                                 "min-w-[160px] rounded-md border border-line bg-surface-1 px-3 py-1.5 text-xs font-mono text-fg hover:bg-hover"
                                             },
                                             onclick: move |_| {
-                                                *RECORDING_HOTKEY.write() = !is_rec;
+                                                set_recording(!is_rec);
                                                 recording_for.set(if is_rec { None } else { Some(action) });
                                             },
                                             onblur: move |_| {
                                                 if recording_for() == Some(action) {
-                                                    *RECORDING_HOTKEY.write() = false;
+                                                    set_recording(false);
                                                     recording_for.set(None);
                                                 }
                                             },
@@ -138,7 +138,7 @@ pub fn Shortcuts() -> Element {
                                                 e.prevent_default();
                                                 e.stop_propagation();
                                                 if e.key() == Key::Escape && e.modifiers().is_empty() {
-                                                    *RECORDING_HOTKEY.write() = false;
+                                                    set_recording(false);
                                                     recording_for.set(None);
                                                     return;
                                                 }
@@ -151,7 +151,7 @@ pub fn Shortcuts() -> Element {
                                                     mods.contains(Modifiers::META),
                                                     &code_str,
                                                 ) {
-                                                    *RECORDING_HOTKEY.write() = false;
+                                                    set_recording(false);
                                                     recording_for.set(None);
                                                     match res {
                                                         Ok(combo) => {

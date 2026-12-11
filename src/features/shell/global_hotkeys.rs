@@ -6,17 +6,31 @@
 
 use std::collections::HashMap;
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use dioxus::desktop::{use_window, DesktopContext, HotKeyState};
 use dioxus::prelude::*;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
 use crate::i18n::{t, t_args};
 use crate::player::controller as ctl;
 use crate::store::{self, GlobalHotkeyAction};
 
 /// True while the user is actively recording a new global shortcut in Settings.
-pub static RECORDING_HOTKEY: GlobalSignal<bool> = Signal::global(|| false);
+/// Stored in an atomic so the OS hotkey callback never touches Dioxus runtime state.
+static RECORDING: AtomicBool = AtomicBool::new(false);
+
+static HOTKEY_TX: OnceLock<Mutex<Option<UnboundedSender<GlobalHotkeyAction>>>> = OnceLock::new();
+
+pub fn set_recording(recording: bool) {
+    RECORDING.store(recording, Ordering::Relaxed);
+}
+
+pub fn is_recording() -> bool {
+    RECORDING.load(Ordering::Relaxed)
+}
 
 /// Latest per-action validation or OS registration errors (cleared on disable).
 pub static HOTKEY_ERRORS: GlobalSignal<HashMap<GlobalHotkeyAction, String>> =
@@ -379,22 +393,34 @@ pub trait HotkeyRegistrar {
     fn unregister_all(&mut self);
 }
 
+/// Build the OS hotkey callback. Must remain 100% Dioxus-runtime-free because
+/// `dioxus-desktop::create_shortcut` invokes it directly from the event loop.
+pub fn make_shortcut_callback(
+    action: GlobalHotkeyAction,
+    tx: UnboundedSender<GlobalHotkeyAction>,
+) -> impl FnMut(HotKeyState) + 'static {
+    move |state| {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if state != HotKeyState::Pressed || should_suppress_dispatch(is_recording()) {
+                return;
+            }
+            #[cfg(debug_assertions)]
+            eprintln!("[hotkey] callback action={action:?}");
+            let _ = tx.send(action);
+        }));
+    }
+}
+
 struct DesktopRegistrar {
     window: DesktopContext,
+    tx: UnboundedSender<GlobalHotkeyAction>,
 }
 
 impl HotkeyRegistrar for DesktopRegistrar {
     fn register(&mut self, action: GlobalHotkeyAction, hotkey: HotKey) -> Result<(), String> {
-        let win = self.window.clone();
+        let cb = make_shortcut_callback(action, self.tx.clone());
         self.window
-            .create_shortcut(hotkey, move |state| {
-                if state != HotKeyState::Pressed
-                    || should_suppress_dispatch(*RECORDING_HOTKEY.peek())
-                {
-                    return;
-                }
-                dispatch_action(action, &win);
-            })
+            .create_shortcut(hotkey, cb)
             .map(|_| ())
             .map_err(|_| t("shortcuts.global.err.taken"))
     }
@@ -404,16 +430,57 @@ impl HotkeyRegistrar for DesktopRegistrar {
     }
 }
 
-pub fn dispatch_action(action: GlobalHotkeyAction, window: &DesktopContext) {
-    match action {
-        GlobalHotkeyAction::PlayPause => ctl::toggle_pause(),
-        GlobalHotkeyAction::Next => ctl::next(),
-        GlobalHotkeyAction::Previous => ctl::previous(),
-        GlobalHotkeyAction::VolumeUp => ctl::volume_by(0.05),
-        GlobalHotkeyAction::VolumeDown => ctl::volume_by(-0.05),
-        GlobalHotkeyAction::Mute => ctl::toggle_mute(),
-        GlobalHotkeyAction::ShowHide => super::window::toggle_show_hide(window),
+pub trait HotkeyDispatcher {
+    fn toggle_pause(&mut self);
+    fn next(&mut self);
+    fn previous(&mut self);
+    fn volume_by(&mut self, delta: f64);
+    fn toggle_mute(&mut self);
+    fn toggle_show_hide(&mut self);
+}
+
+struct LiveDispatcher<'a> {
+    window: &'a DesktopContext,
+}
+
+impl HotkeyDispatcher for LiveDispatcher<'_> {
+    fn toggle_pause(&mut self) {
+        ctl::toggle_pause();
     }
+    fn next(&mut self) {
+        ctl::next();
+    }
+    fn previous(&mut self) {
+        ctl::previous();
+    }
+    fn volume_by(&mut self, delta: f64) {
+        ctl::volume_by(delta);
+    }
+    fn toggle_mute(&mut self) {
+        ctl::toggle_mute();
+    }
+    fn toggle_show_hide(&mut self) {
+        super::window::toggle_show_hide(self.window);
+    }
+}
+
+pub fn dispatch_action_with(action: GlobalHotkeyAction, d: &mut impl HotkeyDispatcher) {
+    #[cfg(debug_assertions)]
+    eprintln!("[hotkey] dispatch action={action:?}");
+    match action {
+        GlobalHotkeyAction::PlayPause => d.toggle_pause(),
+        GlobalHotkeyAction::Next => d.next(),
+        GlobalHotkeyAction::Previous => d.previous(),
+        GlobalHotkeyAction::VolumeUp => d.volume_by(0.05),
+        GlobalHotkeyAction::VolumeDown => d.volume_by(-0.05),
+        GlobalHotkeyAction::Mute => d.toggle_mute(),
+        GlobalHotkeyAction::ShowHide => d.toggle_show_hide(),
+    }
+}
+
+pub fn dispatch_action(action: GlobalHotkeyAction, window: &DesktopContext) {
+    let mut live = LiveDispatcher { window };
+    dispatch_action_with(action, &mut live);
 }
 
 /// Synchronize OS global hotkeys with `enabled` and `bindings`.
@@ -458,20 +525,39 @@ pub fn sync_hotkeys(
 
 /// Apply current settings to the live `DesktopContext` immediately without restart.
 pub fn apply_to_window(window: &DesktopContext) {
+    let tx = HOTKEY_TX
+        .get()
+        .and_then(|cell| cell.lock().ok().and_then(|g| g.clone()));
+    let Some(tx) = tx else {
+        return;
+    };
     let cfg = store::settings().get();
     let mut reg = DesktopRegistrar {
         window: window.clone(),
+        tx,
     };
     let errs = sync_hotkeys(&mut reg, cfg.global_hotkeys_enabled, &cfg.global_hotkeys);
     *HOTKEY_ERRORS.write() = errs;
 }
 
-/// Mount once inside `Shell`: keeps global hotkeys synced on startup and on setting changes.
+/// Mount once inside `Shell`: keeps global hotkeys synced on startup and on setting changes,
+/// and dispatches queued hotkey actions inside the Dioxus runtime.
 #[component]
 pub fn GlobalHotkeysHost() -> Element {
     let window = use_window();
     use_hook(move || {
+        let (tx, mut rx) = unbounded_channel::<GlobalHotkeyAction>();
+        let cell = HOTKEY_TX.get_or_init(|| Mutex::new(None));
+        if let Ok(mut guard) = cell.lock() {
+            *guard = Some(tx);
+        }
         apply_to_window(&window);
+        let win = window.clone();
+        spawn(async move {
+            while let Some(action) = rx.recv().await {
+                dispatch_action(action, &win);
+            }
+        });
     });
     rsx! {}
 }
@@ -606,6 +692,111 @@ mod tests {
             from_browser_key_event(true, true, false, false, "KeyM"),
             Some(Ok("Ctrl+Alt+KeyM".into()))
         );
+    }
+
+    #[test]
+    fn production_callback_runs_safely_outside_dioxus_runtime() {
+        set_recording(false);
+        let (tx, mut rx) = unbounded_channel();
+        let actions = GlobalHotkeyAction::ALL;
+
+        std::thread::spawn(move || {
+            for action in actions {
+                let mut cb = make_shortcut_callback(action, tx.clone());
+                cb(HotKeyState::Released);
+                cb(HotKeyState::Pressed);
+            }
+        })
+        .join()
+        .expect("callback must not panic outside Dioxus runtime");
+
+        let mut received = Vec::new();
+        while let Ok(a) = rx.try_recv() {
+            received.push(a);
+        }
+        assert_eq!(received, GlobalHotkeyAction::ALL.to_vec());
+    }
+
+    #[test]
+    fn recording_atomic_suppresses_production_callback() {
+        let (tx, mut rx) = unbounded_channel();
+        set_recording(true);
+        std::thread::spawn({
+            let tx = tx.clone();
+            move || {
+                let mut cb = make_shortcut_callback(GlobalHotkeyAction::PlayPause, tx);
+                cb(HotKeyState::Pressed);
+            }
+        })
+        .join()
+        .unwrap();
+        assert!(rx.try_recv().is_err());
+
+        set_recording(false);
+        std::thread::spawn(move || {
+            let mut cb = make_shortcut_callback(GlobalHotkeyAction::PlayPause, tx);
+            cb(HotKeyState::Pressed);
+        })
+        .join()
+        .unwrap();
+        assert_eq!(rx.try_recv(), Ok(GlobalHotkeyAction::PlayPause));
+    }
+
+    #[test]
+    fn consumer_dispatches_every_action_in_order() {
+        #[derive(Default)]
+        struct FakeDispatcher {
+            log: Vec<&'static str>,
+            vol_deltas: Vec<f64>,
+        }
+        impl HotkeyDispatcher for FakeDispatcher {
+            fn toggle_pause(&mut self) {
+                self.log.push("toggle_pause");
+            }
+            fn next(&mut self) {
+                self.log.push("next");
+            }
+            fn previous(&mut self) {
+                self.log.push("previous");
+            }
+            fn volume_by(&mut self, delta: f64) {
+                self.log.push("volume_by");
+                self.vol_deltas.push(delta);
+            }
+            fn toggle_mute(&mut self) {
+                self.log.push("toggle_mute");
+            }
+            fn toggle_show_hide(&mut self) {
+                self.log.push("toggle_show_hide");
+            }
+        }
+
+        set_recording(false);
+        let (tx, mut rx) = unbounded_channel();
+        for action in GlobalHotkeyAction::ALL {
+            let mut cb = make_shortcut_callback(action, tx.clone());
+            cb(HotKeyState::Pressed);
+        }
+        drop(tx);
+
+        let mut disp = FakeDispatcher::default();
+        while let Some(action) = rx.blocking_recv() {
+            dispatch_action_with(action, &mut disp);
+        }
+
+        assert_eq!(
+            disp.log,
+            vec![
+                "toggle_pause",
+                "next",
+                "previous",
+                "volume_by",
+                "volume_by",
+                "toggle_mute",
+                "toggle_show_hide",
+            ]
+        );
+        assert_eq!(disp.vol_deltas, vec![0.05, -0.05]);
     }
 
     #[cfg(windows)]
