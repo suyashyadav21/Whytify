@@ -7107,6 +7107,8 @@ dependencies = [
  "tokio-util",
  "uuid 1.29.3",
  "webpki-roots",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
  "winresource",
  "ytmapi-rs",
 ]

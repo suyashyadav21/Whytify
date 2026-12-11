@@ -673,7 +673,7 @@
   "settings.playback.output_device.open_sound": "Open Sound settings",
   "settings.playback.output_device.windows_note": "Windows controls the output device.",
   "settings.playback.pause_on_device_change": "Wstrzymaj po odłączeniu słuchawek",
-  "settings.playback.pause_on_device_change.help": "Muzyka zatrzymuje się, gdy zmienią się słuchawki lub głośniki.",
+  "settings.playback.pause_on_device_change.help": "Pauses when the speakers or headphones you are listening on are unplugged or disconnected.",
   "settings.playback.quality": "Jakość dźwięku",
   "settings.playback.quality.economy": "Oszczędzanie danych (zużywa mniej internetu)",
   "settings.playback.quality.economy.short": "Oszczędzanie danych",
@@ -1089,5 +1089,6 @@
   "error.media.unsupported_scheme": "Only http and https feed links are supported.",
   "error.media.credentials_in_url": "Feed addresses cannot contain a username or password.",
   "error.media.disallowed_address": "This address is not allowed.",
-  "error.media.invalid_feed": "This does not look like a podcast feed."
+  "error.media.invalid_feed": "This does not look like a podcast feed.",
+  "player.device_disconnected_pause": "Paused because the output device was disconnected."
 }

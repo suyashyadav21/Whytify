@@ -89,7 +89,10 @@ pub fn Playback(settings: Arc<Settings>, on_change: EventHandler<SettingsChange>
                 label: t("settings.playback.pause_on_device_change"),
                 help: t("settings.playback.pause_on_device_change.help"),
                 checked: settings.pause_on_device_change,
-                on_change: move |v| on_change.call(SettingsChange::PauseOnDeviceChange(v)),
+                on_change: move |v| {
+                    crate::player::device_watch::sync_enabled(v);
+                    on_change.call(SettingsChange::PauseOnDeviceChange(v));
+                },
             }
             Row { label: t("settings.playback.output_device"), help: t("settings.playback.output_device.help"),
                 {

@@ -33,6 +33,7 @@ fn hides_on_close() -> bool {
 
 /// Work that must happen before the process ends.
 fn before_exit() {
+    crate::player::device_watch::stop();
     crate::player::session::save_before_exit();
 }
 

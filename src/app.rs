@@ -140,6 +140,11 @@ pub fn App() -> Element {
     crate::features::discord::use_discord_presence();
     use_hook(crate::features::downloads::refresh);
     use_hook(|| {
+        crate::player::device_watch::sync_enabled(
+            crate::store::settings().get().pause_on_device_change,
+        );
+    });
+    use_hook(|| {
         crate::backend::api::podcast_register_episodes();
         spawn(async {
             tokio::time::sleep(std::time::Duration::from_secs(12)).await;

@@ -89,6 +89,7 @@ fn on_state(state: AudioState) {
         AudioState::Playing => {
             set_status(Status::Playing);
             session::set_playing(true);
+            super::device_watch::notify_playback_started();
             with_core(|c| {
                 c.fail_streak = 0;
                 c.retried = false;
@@ -101,6 +102,7 @@ fn on_state(state: AudioState) {
         AudioState::Paused if active => {
             session::set_playing(false);
             set_status(Status::Paused);
+            super::device_watch::notify_endpoint_synced();
             session::persist_now();
         }
         AudioState::Ended if super::sleep::stop_at_track_end() => pause(),

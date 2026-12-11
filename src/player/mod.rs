@@ -5,6 +5,7 @@ pub mod queue;
 
 pub mod ab_loop;
 pub mod controller;
+pub mod device_watch;
 pub mod effects;
 pub mod engine;
 mod events;

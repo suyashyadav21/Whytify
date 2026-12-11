@@ -651,7 +651,7 @@
   "settings.playback.output_device.open_sound": "Open Sound settings",
   "settings.playback.output_device.windows_note": "Windows controls the output device.",
   "settings.playback.pause_on_device_change": "ヘッドホンが外れたら一時停止",
-  "settings.playback.pause_on_device_change.help": "ヘッドホンやスピーカーが切り替わると音楽が止まります。",
+  "settings.playback.pause_on_device_change.help": "Pauses when the speakers or headphones you are listening on are unplugged or disconnected.",
   "settings.playback.quality": "音質",
   "settings.playback.quality.economy": "データセーバー（通信量を節約）",
   "settings.playback.quality.economy.short": "データセーバー",
@@ -1063,5 +1063,6 @@
   "error.media.unsupported_scheme": "Only http and https feed links are supported.",
   "error.media.credentials_in_url": "Feed addresses cannot contain a username or password.",
   "error.media.disallowed_address": "This address is not allowed.",
-  "error.media.invalid_feed": "This does not look like a podcast feed."
+  "error.media.invalid_feed": "This does not look like a podcast feed.",
+  "player.device_disconnected_pause": "Paused because the output device was disconnected."
 }
