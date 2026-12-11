@@ -607,4 +607,22 @@ mod tests {
             Some(Ok("Ctrl+Alt+KeyM".into()))
         );
     }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "registers a real OS hotkey via Win32 RegisterHotKey"]
+    fn real_os_register_hotkey_blocks_duplicate_and_releases_on_unregister() {
+        use global_hotkey::GlobalHotKeyManager;
+
+        let hk = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::F12);
+        let mgr1 = GlobalHotKeyManager::new().unwrap();
+        let mgr2 = GlobalHotKeyManager::new().unwrap();
+        mgr1.register(hk).unwrap();
+        // Second registration of the same combo must fail while active.
+        assert!(mgr2.register(hk).is_err());
+        // Unregistering frees the combo so registration succeeds again.
+        mgr1.unregister(hk).unwrap();
+        mgr2.register(hk).unwrap();
+        mgr2.unregister(hk).unwrap();
+    }
 }

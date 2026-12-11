@@ -146,23 +146,30 @@ fn ToastView(item: ToastItem) -> Element {
     let epoch = item.epoch;
     let mut hovered = use_signal(|| false);
     let mut focused = use_signal(|| false);
+    let win = try_consume_context::<dioxus::desktop::DesktopContext>();
     let mut latest_epoch = use_signal(|| epoch);
     use_effect(use_reactive!(|epoch| {
         latest_epoch.set(epoch);
     }));
-    use_future(use_reactive!(|epoch| async move {
-        let mut left = lifetime(kind);
-        while !left.is_zero() {
-            tokio::time::sleep(TICK).await;
-            if *latest_epoch.peek() != epoch {
-                return;
+    use_future(use_reactive!(|epoch| {
+        let win = win.clone();
+        async move {
+            let mut left = lifetime(kind);
+            while !left.is_zero() {
+                tokio::time::sleep(TICK).await;
+                if *latest_epoch.peek() != epoch {
+                    return;
+                }
+                let window_visible = win
+                    .as_ref()
+                    .is_none_or(|w| w.is_visible() && !w.is_minimized());
+                if window_visible && !hovered() && !focused() {
+                    left = left.saturating_sub(TICK);
+                }
             }
-            if !hovered() && !focused() {
-                left = left.saturating_sub(TICK);
+            if *latest_epoch.peek() == epoch {
+                dismiss(id);
             }
-        }
-        if *latest_epoch.peek() == epoch {
-            dismiss(id);
         }
     }));
     let (icon, tone, role) = match item.kind {

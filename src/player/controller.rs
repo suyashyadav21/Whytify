@@ -312,6 +312,7 @@ pub fn toggle_pause() {
 
 pub fn pause() {
     if STATUS.peek().is_active() {
+        super::device_watch::notify_user_paused();
         engine::pause();
         set_status(Status::Paused);
         session::persist_now();
@@ -423,10 +424,20 @@ pub fn seek_by(delta: f64) {
     seek_to(target);
 }
 
+pub fn apply_volume_step(current: f64, delta: f64, muted: bool) -> (f64, bool) {
+    let v = engine::clamp_volume(current + delta);
+    let next_muted = if v > 0.0 && muted { false } else { muted };
+    (v, next_muted)
+}
+
+pub fn toggle_mute_state(volume: f64, muted: bool) -> (f64, bool) {
+    (volume, !muted)
+}
+
 pub fn set_volume(volume: f64) {
-    let v = engine::clamp_volume(volume);
+    let (v, next_muted) = apply_volume_step(volume, 0.0, *MUTED.peek());
     *VOLUME.write() = v;
-    if v > 0.0 && *MUTED.peek() {
+    if !next_muted && *MUTED.peek() {
         set_muted(false);
     }
     engine::set_volume(v);
@@ -444,8 +455,8 @@ pub fn set_muted(muted: bool) {
 }
 
 pub fn toggle_mute() {
-    let muted = *MUTED.peek();
-    set_muted(!muted);
+    let (_, next_muted) = toggle_mute_state(*VOLUME.peek(), *MUTED.peek());
+    set_muted(next_muted);
 }
 
 pub fn toggle_ab_loop() {
@@ -540,5 +551,18 @@ mod tests {
             resume_action_on_play(true, false, false, true, true),
             ResumeOnPlay::ReloadFromPos
         );
+    }
+
+    #[test]
+    fn volume_up_down_clamps_unmutes_and_mute_restores_previous_volume() {
+        assert_eq!(apply_volume_step(0.98, 0.05, false), (1.0, false));
+        assert_eq!(apply_volume_step(0.02, -0.05, false), (0.0, false));
+        // Raising volume while muted unmutes; lowering to 0 keeps mute state untouched.
+        assert_eq!(apply_volume_step(0.30, 0.05, true), (0.35, false));
+        // Mute preserves stored volume and unmuting restores it.
+        let (vol_muted, is_muted) = toggle_mute_state(0.65, false);
+        assert!((vol_muted - 0.65).abs() < 1e-6 && is_muted);
+        let (vol_unmuted, is_unmuted) = toggle_mute_state(vol_muted, is_muted);
+        assert!((vol_unmuted - 0.65).abs() < 1e-6 && !is_unmuted);
     }
 }

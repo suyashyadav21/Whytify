@@ -14,6 +14,7 @@ pub const STARTUP_SETTLE_MS: u64 = 3_000;
 pub const RESUME_SETTLE_MS: u64 = 4_000;
 pub const SLEEP_JUMP_THRESHOLD_MS: u64 = 5_000;
 pub const PAIRING_WINDOW_MS: u64 = 1_500;
+pub const ENGINE_PAUSE_GRACE_MS: u64 = 2_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AudioRole {
@@ -59,6 +60,12 @@ pub enum DeviceEvent {
     Heartbeat {
         now_ms: u64,
     },
+    UserPaused {
+        now_ms: u64,
+    },
+    EnginePaused {
+        now_ms: u64,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,6 +90,8 @@ pub struct DeviceWatchState {
     pending_old: Option<(String, u64)>,
     settle_until_ms: u64,
     last_heartbeat_ms: Option<u64>,
+    last_user_pause_ms: Option<u64>,
+    last_engine_pause_ms: Option<u64>,
 }
 
 impl DeviceWatchState {
@@ -93,6 +102,33 @@ impl DeviceWatchState {
             pending_old: None,
             settle_until_ms: start_ms.saturating_add(STARTUP_SETTLE_MS),
             last_heartbeat_ms: Some(start_ms),
+            last_user_pause_ms: None,
+            last_engine_pause_ms: None,
+        }
+    }
+
+    fn should_pause_for_disconnect(
+        &mut self,
+        now_ms: u64,
+        enabled: bool,
+        is_playing: bool,
+    ) -> Result<(), &'static str> {
+        if !enabled {
+            return Err("setting_off");
+        }
+        if is_playing {
+            self.last_engine_pause_ms = None;
+            return Ok(());
+        }
+        let engine_paused_recently = self.last_engine_pause_ms.is_some_and(|e| {
+            now_ms.saturating_sub(e) <= ENGINE_PAUSE_GRACE_MS
+                && self.last_user_pause_ms.is_none_or(|u| e > u)
+        });
+        if engine_paused_recently {
+            self.last_engine_pause_ms = None;
+            Ok(())
+        } else {
+            Err("not_playing")
         }
     }
 
@@ -103,8 +139,18 @@ impl DeviceWatchState {
                     self.active_id = active_id;
                 }
                 self.pending_old = None;
+                self.last_engine_pause_ms = None;
                 self.last_heartbeat_ms = Some(now_ms);
                 WatchDecision::Ignore("playback_started")
+            }
+            DeviceEvent::UserPaused { now_ms } => {
+                self.last_user_pause_ms = Some(now_ms);
+                self.last_engine_pause_ms = None;
+                WatchDecision::Ignore("user_paused")
+            }
+            DeviceEvent::EnginePaused { now_ms } => {
+                self.last_engine_pause_ms = Some(now_ms);
+                WatchDecision::Ignore("engine_paused")
             }
             DeviceEvent::ActiveEndpointSynced { active_id, now_ms } => {
                 if !is_playing && active_id.is_some() {
@@ -162,10 +208,9 @@ impl DeviceWatchState {
                 };
                 if self.unhealthy_ids.contains(&old_id) {
                     self.pending_old = None;
-                    if enabled && is_playing {
-                        WatchDecision::Pause("default_changed_after_removal")
-                    } else {
-                        WatchDecision::Ignore("not_playing_or_disabled")
+                    match self.should_pause_for_disconnect(now_ms, enabled, is_playing) {
+                        Ok(()) => WatchDecision::Pause("default_changed_after_removal"),
+                        Err(reason) => WatchDecision::Ignore(reason),
                     }
                 } else {
                     // Could be a manual switch (old stays healthy) or DefaultChanged arriving
@@ -198,10 +243,9 @@ impl DeviceWatchState {
         if now_ms < self.settle_until_ms {
             return WatchDecision::Ignore("settle_window");
         }
-        if enabled && is_playing {
-            WatchDecision::Pause("active_device_disconnected")
-        } else {
-            WatchDecision::Ignore("not_playing_or_disabled")
+        match self.should_pause_for_disconnect(now_ms, enabled, is_playing) {
+            Ok(()) => WatchDecision::Pause("active_device_disconnected"),
+            Err(reason) => WatchDecision::Ignore(reason),
         }
     }
 }
@@ -243,7 +287,9 @@ fn debug_log_event(ev: &DeviceEvent, decision: WatchDecision) {
                 .map(short_id)
                 .unwrap_or_else(|| "-".into()),
         ),
-        DeviceEvent::Heartbeat { .. } => return,
+        DeviceEvent::Heartbeat { .. }
+        | DeviceEvent::UserPaused { .. }
+        | DeviceEvent::EnginePaused { .. } => return,
     };
     let (act, reason) = match decision {
         WatchDecision::Pause(r) => ("pause", r),
@@ -303,10 +349,54 @@ fn send_event(ev: DeviceEvent) {
 }
 
 pub fn notify_playback_started() {
-    let active_id = current_default_console_id();
+    let active_id = current_default_console_id().or_else(|| {
+        #[cfg(debug_assertions)]
+        {
+            std::env::var("WHYTIFY_SIMULATE_DEVICE_REMOVAL")
+                .ok()
+                .map(|_| "sim-endpoint".to_owned())
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            None
+        }
+    });
     send_event(DeviceEvent::PlaybackStarted {
-        active_id,
+        active_id: active_id.clone(),
         now_ms: now_ms(),
+    });
+    #[cfg(debug_assertions)]
+    maybe_schedule_simulated_removal(active_id);
+}
+
+pub fn notify_user_paused() {
+    send_event(DeviceEvent::UserPaused { now_ms: now_ms() });
+}
+
+pub fn notify_engine_paused() {
+    send_event(DeviceEvent::EnginePaused { now_ms: now_ms() });
+}
+
+#[cfg(debug_assertions)]
+fn maybe_schedule_simulated_removal(active_id: Option<String>) {
+    static SIM_ARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let Ok(secs_str) = std::env::var("WHYTIFY_SIMULATE_DEVICE_REMOVAL") else {
+        return;
+    };
+    let Ok(secs) = secs_str.trim().parse::<u64>() else {
+        return;
+    };
+    if SIM_ARMED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let id = active_id.unwrap_or_else(|| "sim-endpoint".to_owned());
+    dioxus::prelude::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
+        send_event(DeviceEvent::DeviceStateChanged {
+            id,
+            usable: false,
+            now_ms: now_ms(),
+        });
     });
 }
 
@@ -376,15 +466,29 @@ pub fn start() {
     };
 
     dioxus::prelude::spawn(async move {
+        let initial_id = current_default_console_id().or_else(|| {
+            #[cfg(debug_assertions)]
+            {
+                std::env::var("WHYTIFY_SIMULATE_DEVICE_REMOVAL")
+                    .ok()
+                    .map(|_| "sim-endpoint".to_owned())
+            }
+            #[cfg(not(debug_assertions))]
+            {
+                None
+            }
+        });
         run_consumer_loop(
             ev_rx,
-            current_default_console_id(),
+            initial_id,
             now_ms(),
             || crate::store::settings().get().pause_on_device_change,
             || super::controller::STATUS.peek().is_active(),
             || {
                 super::controller::pause();
                 crate::ui::toast(crate::i18n::t("player.device_disconnected_pause"));
+                #[cfg(debug_assertions)]
+                eprintln!("[device-watch] consumer: pause() called, toast queued");
             },
         )
         .await;
@@ -901,5 +1005,60 @@ mod tests {
         assert!(is_watcher_running());
         stop();
         assert!(!is_watcher_running());
+    }
+
+    #[test]
+    fn engine_pause_within_2s_before_removal_still_toasts_once_but_user_pause_does_not() {
+        // Case 1: engine pauses itself when BT disconnects, then StateChanged arrives 500ms later.
+        let mut s = DeviceWatchState::new(Some("bt-jbl".into()), 0);
+        s.handle(DeviceEvent::EnginePaused { now_ms: 4_000 }, true, false);
+        let d = s.handle(
+            DeviceEvent::DeviceStateChanged {
+                id: "bt-jbl".into(),
+                usable: false,
+                now_ms: 4_500,
+            },
+            true,
+            false,
+        );
+        assert!(matches!(d, WatchDecision::Pause(_)));
+        // Second removal event does not fire again.
+        let d2 = s.handle(
+            DeviceEvent::DeviceRemoved {
+                id: "bt-jbl".into(),
+                now_ms: 4_600,
+            },
+            true,
+            false,
+        );
+        assert_eq!(d2, WatchDecision::Ignore("not_playing"));
+
+        // Case 2: user paused manually -> removal 500ms later must NOT toast/pause again.
+        let mut s2 = DeviceWatchState::new(Some("bt-jbl".into()), 0);
+        s2.handle(DeviceEvent::UserPaused { now_ms: 4_000 }, true, false);
+        let d3 = s2.handle(
+            DeviceEvent::DeviceStateChanged {
+                id: "bt-jbl".into(),
+                usable: false,
+                now_ms: 4_500,
+            },
+            true,
+            false,
+        );
+        assert_eq!(d3, WatchDecision::Ignore("not_playing"));
+
+        // Case 3: setting OFF -> reason is "setting_off".
+        let mut s3 = DeviceWatchState::new(Some("bt-jbl".into()), 0);
+        assert_eq!(
+            s3.handle(
+                DeviceEvent::DeviceRemoved {
+                    id: "bt-jbl".into(),
+                    now_ms: 5_000,
+                },
+                false,
+                true,
+            ),
+            WatchDecision::Ignore("setting_off")
+        );
     }
 }

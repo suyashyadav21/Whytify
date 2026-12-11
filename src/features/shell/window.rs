@@ -47,12 +47,16 @@ pub fn on_close_requested() {
     }
 }
 
+pub fn should_unregister_hotkeys_on_close(hide_to_tray: bool) -> bool {
+    !hide_to_tray
+}
+
 /// The X button: hides to the tray or closes, as set in the settings. (`close()` does not raise
 /// `CloseRequested`, so the save happens here.)
 pub fn request_close(window: &DesktopContext) {
     on_close_requested();
     let hide = hides_on_close();
-    if !hide {
+    if should_unregister_hotkeys_on_close(hide) {
         window.remove_all_shortcuts();
     }
     window.set_close_behavior(close_behaviour(hide));
@@ -81,14 +85,29 @@ fn show(window: &DesktopContext) {
     window.set_focus();
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShowHideAction {
+    ShowAndFocus,
+    HideToTray,
+}
+
+pub fn show_hide_action(visible: bool, minimized: bool) -> ShowHideAction {
+    if !visible || minimized {
+        ShowHideAction::ShowAndFocus
+    } else {
+        ShowHideAction::HideToTray
+    }
+}
+
 /// Toggle window visibility from a global hotkey: restore & focus if hidden/minimized,
 /// otherwise hide to the tray.
 pub fn toggle_show_hide(window: &DesktopContext) {
-    if !window.is_visible() || window.is_minimized() {
-        show(window);
-    } else {
-        crate::player::session::save_before_exit();
-        window.set_visible(false);
+    match show_hide_action(window.is_visible(), window.is_minimized()) {
+        ShowHideAction::ShowAndFocus => show(window),
+        ShowHideAction::HideToTray => {
+            crate::player::session::save_before_exit();
+            window.set_visible(false);
+        }
     }
 }
 
@@ -195,4 +214,19 @@ pub fn toggle_mini(window: &DesktopContext) {
         }
     }
     *MINI.write() = entering;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{should_unregister_hotkeys_on_close, show_hide_action, ShowHideAction};
+
+    #[test]
+    fn show_hide_restores_minimized_and_hidden_and_hides_visible() {
+        assert_eq!(show_hide_action(true, false), ShowHideAction::HideToTray);
+        assert_eq!(show_hide_action(true, true), ShowHideAction::ShowAndFocus);
+        assert_eq!(show_hide_action(false, false), ShowHideAction::ShowAndFocus);
+        assert_eq!(show_hide_action(false, true), ShowHideAction::ShowAndFocus);
+        assert!(!should_unregister_hotkeys_on_close(true));
+        assert!(should_unregister_hotkeys_on_close(false));
+    }
 }

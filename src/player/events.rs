@@ -102,13 +102,14 @@ fn on_state(state: AudioState) {
         AudioState::Paused if active => {
             session::set_playing(false);
             set_status(Status::Paused);
-            super::device_watch::notify_endpoint_synced();
+            super::device_watch::notify_engine_paused();
             session::persist_now();
         }
         AudioState::Ended if super::sleep::stop_at_track_end() => pause(),
         AudioState::Ended => {
             session::set_playing(false);
             session::mark_current_podcast_ended();
+            super::device_watch::notify_endpoint_synced();
             advance(true);
         }
         _ => {}
