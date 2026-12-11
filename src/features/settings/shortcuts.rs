@@ -44,9 +44,9 @@ pub fn Shortcuts() -> Element {
         SectionTitle { title: t("settings.section.shortcuts"), intro: t("settings.shortcuts.intro"), icon: "keyboard" }
         Card {
             for def in SHORTCUTS {
-                div { key: "{def.label}", class: "flex items-center justify-between gap-6 border-b border-line py-3",
-                    span { class: "text-sm text-fg", {t(def.label)} }
-                    Kbd { class: "h-7 px-2 text-sm", {t(def.keys)} }
+                div { key: "{def.label}", class: "flex flex-nowrap items-center justify-between gap-4 border-b border-line py-3",
+                    span { class: "min-w-0 flex-1 text-sm text-fg", {t(def.label)} }
+                    Kbd { class: "h-7 shrink-0 whitespace-nowrap px-2 text-sm", {t(def.keys)} }
                 }
             }
         }
@@ -111,15 +111,15 @@ pub fn Shortcuts() -> Element {
                             div {
                                 key: "{action_label_key(action)}",
                                 class: "border-t border-line py-3",
-                                div { class: "flex flex-wrap items-center justify-between gap-3",
-                                    span { class: "text-sm font-medium text-fg", {t(action_label_key(action))} }
-                                    div { class: "flex flex-wrap items-center gap-2",
+                                div { class: "flex flex-nowrap items-center justify-between gap-4",
+                                    span { class: "min-w-0 flex-1 text-sm font-medium text-fg", {t(action_label_key(action))} }
+                                    div { class: "flex shrink-0 flex-nowrap items-center gap-2",
                                         button {
                                             r#type: "button",
                                             class: if is_rec {
-                                                "min-w-[160px] rounded-md border border-accent bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent-text"
+                                                "w-[180px] shrink-0 truncate rounded-md border border-accent bg-accent/15 px-3 py-1.5 text-center text-xs font-semibold text-accent-text"
                                             } else {
-                                                "min-w-[160px] rounded-md border border-line bg-surface-1 px-3 py-1.5 text-xs font-mono text-fg hover:bg-hover"
+                                                "w-[180px] shrink-0 truncate rounded-md border border-line bg-surface-1 px-3 py-1.5 text-center text-xs font-mono text-fg hover:bg-hover"
                                             },
                                             onclick: move |_| {
                                                 set_recording(!is_rec);

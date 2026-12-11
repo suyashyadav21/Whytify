@@ -107,7 +107,7 @@ pub fn handle_shortcut(action: Action) {
             }
         }
         Action::Fullscreen if has_track => toggle_fullscreen(),
-        Action::PlayPause => ctl::toggle_pause(),
+        Action::PlayPause => ctl::toggle_pause_from(ctl::PauseSource::InAppShortcut),
         Action::SeekBack => ctl::seek_by(-SEEK_STEP_SECS),
         Action::SeekForward => ctl::seek_by(SEEK_STEP_SECS),
         Action::Previous => ctl::previous(),

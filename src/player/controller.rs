@@ -279,8 +279,15 @@ pub fn resume_action_on_play(
     }
 }
 
+pub use super::device_watch::PauseSource;
+
 /// Toggle play/pause of the current track.
 pub fn toggle_pause() {
+    toggle_pause_from(PauseSource::Ui);
+}
+
+/// Toggle play/pause of the current track, attributing any pause to `source`.
+pub fn toggle_pause_from(source: PauseSource) {
     let Some(track) = current_track() else {
         return;
     };
@@ -295,7 +302,7 @@ pub fn toggle_pause() {
     let status = *STATUS.peek();
     let position = *POSITION.peek();
     match status {
-        Status::Playing | Status::Buffering => pause(),
+        Status::Playing | Status::Buffering => pause_from(source),
         Status::Paused | Status::Idle => {
             with_core(|c| c.ended = false);
             match resume_action_on_play(is_radio, is_podcast, is_played, ended, loaded) {
@@ -311,8 +318,14 @@ pub fn toggle_pause() {
 }
 
 pub fn pause() {
+    pause_from(PauseSource::Ui);
+}
+
+pub fn pause_from(source: PauseSource) {
     if STATUS.peek().is_active() {
-        super::device_watch::notify_user_paused();
+        if source != PauseSource::DeviceWatcher {
+            super::device_watch::notify_paused(source);
+        }
         engine::pause();
         set_status(Status::Paused);
         session::persist_now();

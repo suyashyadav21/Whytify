@@ -15,6 +15,31 @@ pub const RESUME_SETTLE_MS: u64 = 4_000;
 pub const SLEEP_JUMP_THRESHOLD_MS: u64 = 5_000;
 pub const PAIRING_WINDOW_MS: u64 = 1_500;
 pub const ENGINE_PAUSE_GRACE_MS: u64 = 2_000;
+pub const MEDIA_SESSION_BEFORE_MS: u64 = 2_000;
+pub const MEDIA_SESSION_AFTER_MS: u64 = 1_500;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PauseSource {
+    Ui,
+    InAppShortcut,
+    GlobalHotkey,
+    MediaSession,
+    DeviceLost,
+    DeviceWatcher,
+}
+
+impl PauseSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ui => "ui",
+            Self::InAppShortcut => "in_app_shortcut",
+            Self::GlobalHotkey => "global_hotkey",
+            Self::MediaSession => "media_session",
+            Self::DeviceLost => "device_lost",
+            Self::DeviceWatcher => "device_watcher",
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AudioRole {
@@ -60,7 +85,8 @@ pub enum DeviceEvent {
     Heartbeat {
         now_ms: u64,
     },
-    UserPaused {
+    Paused {
+        source: PauseSource,
         now_ms: u64,
     },
     EnginePaused {
@@ -71,6 +97,7 @@ pub enum DeviceEvent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WatchDecision {
     Pause(&'static str),
+    PauseAlreadyDone(&'static str),
     Ignore(&'static str),
 }
 
@@ -92,6 +119,9 @@ pub struct DeviceWatchState {
     last_heartbeat_ms: Option<u64>,
     last_user_pause_ms: Option<u64>,
     last_engine_pause_ms: Option<u64>,
+    last_media_pause_ms: Option<u64>,
+    last_disconnect_ms: Option<u64>,
+    toast_shown_for_disconnect: bool,
 }
 
 impl DeviceWatchState {
@@ -104,21 +134,28 @@ impl DeviceWatchState {
             last_heartbeat_ms: Some(start_ms),
             last_user_pause_ms: None,
             last_engine_pause_ms: None,
+            last_media_pause_ms: None,
+            last_disconnect_ms: None,
+            toast_shown_for_disconnect: false,
         }
     }
 
-    fn should_pause_for_disconnect(
+    fn decide_disconnect_action(
         &mut self,
         now_ms: u64,
         enabled: bool,
         is_playing: bool,
-    ) -> Result<(), &'static str> {
+        pause_reason: &'static str,
+    ) -> WatchDecision {
         if !enabled {
-            return Err("setting_off");
+            return WatchDecision::Ignore("setting_off");
         }
         if is_playing {
             self.last_engine_pause_ms = None;
-            return Ok(());
+            self.last_media_pause_ms = None;
+            self.last_disconnect_ms = Some(now_ms);
+            self.toast_shown_for_disconnect = true;
+            return WatchDecision::Pause(pause_reason);
         }
         let engine_paused_recently = self.last_engine_pause_ms.is_some_and(|e| {
             now_ms.saturating_sub(e) <= ENGINE_PAUSE_GRACE_MS
@@ -126,10 +163,23 @@ impl DeviceWatchState {
         });
         if engine_paused_recently {
             self.last_engine_pause_ms = None;
-            Ok(())
-        } else {
-            Err("not_playing")
+            self.last_disconnect_ms = Some(now_ms);
+            self.toast_shown_for_disconnect = true;
+            return WatchDecision::Pause(pause_reason);
         }
+        let media_paused_recently = self.last_media_pause_ms.is_some_and(|m| {
+            now_ms.saturating_sub(m) <= MEDIA_SESSION_BEFORE_MS
+                && self.last_user_pause_ms.is_none_or(|u| m > u)
+        });
+        if media_paused_recently {
+            self.last_media_pause_ms = None;
+            self.last_disconnect_ms = None;
+            self.toast_shown_for_disconnect = true;
+            return WatchDecision::PauseAlreadyDone("media_session_before_removal");
+        }
+        self.last_disconnect_ms = Some(now_ms);
+        self.toast_shown_for_disconnect = false;
+        WatchDecision::Ignore("not_playing")
     }
 
     pub fn handle(&mut self, ev: DeviceEvent, enabled: bool, is_playing: bool) -> WatchDecision {
@@ -140,14 +190,42 @@ impl DeviceWatchState {
                 }
                 self.pending_old = None;
                 self.last_engine_pause_ms = None;
+                self.last_media_pause_ms = None;
+                self.last_disconnect_ms = None;
+                self.toast_shown_for_disconnect = false;
                 self.last_heartbeat_ms = Some(now_ms);
                 WatchDecision::Ignore("playback_started")
             }
-            DeviceEvent::UserPaused { now_ms } => {
-                self.last_user_pause_ms = Some(now_ms);
-                self.last_engine_pause_ms = None;
-                WatchDecision::Ignore("user_paused")
-            }
+            DeviceEvent::Paused { source, now_ms } => match source {
+                PauseSource::MediaSession => {
+                    let after_disconnect = enabled
+                        && !self.toast_shown_for_disconnect
+                        && self
+                            .last_disconnect_ms
+                            .is_some_and(|d| now_ms.saturating_sub(d) <= MEDIA_SESSION_AFTER_MS);
+                    if after_disconnect {
+                        self.toast_shown_for_disconnect = true;
+                        self.last_disconnect_ms = None;
+                        self.last_media_pause_ms = None;
+                        WatchDecision::PauseAlreadyDone("media_session_after_removal")
+                    } else {
+                        self.last_media_pause_ms = Some(now_ms);
+                        WatchDecision::Ignore("media_session_paused")
+                    }
+                }
+                PauseSource::DeviceWatcher => WatchDecision::Ignore("device_watcher_paused"),
+                PauseSource::Ui
+                | PauseSource::InAppShortcut
+                | PauseSource::GlobalHotkey
+                | PauseSource::DeviceLost => {
+                    self.last_user_pause_ms = Some(now_ms);
+                    self.last_engine_pause_ms = None;
+                    self.last_media_pause_ms = None;
+                    self.last_disconnect_ms = None;
+                    self.toast_shown_for_disconnect = false;
+                    WatchDecision::Ignore("user_paused")
+                }
+            },
             DeviceEvent::EnginePaused { now_ms } => {
                 self.last_engine_pause_ms = Some(now_ms);
                 WatchDecision::Ignore("engine_paused")
@@ -208,10 +286,12 @@ impl DeviceWatchState {
                 };
                 if self.unhealthy_ids.contains(&old_id) {
                     self.pending_old = None;
-                    match self.should_pause_for_disconnect(now_ms, enabled, is_playing) {
-                        Ok(()) => WatchDecision::Pause("default_changed_after_removal"),
-                        Err(reason) => WatchDecision::Ignore(reason),
-                    }
+                    self.decide_disconnect_action(
+                        now_ms,
+                        enabled,
+                        is_playing,
+                        "default_changed_after_removal",
+                    )
                 } else {
                     // Could be a manual switch (old stays healthy) or DefaultChanged arriving
                     // slightly before StateChanged/Removed within PAIRING_WINDOW_MS.
@@ -243,10 +323,7 @@ impl DeviceWatchState {
         if now_ms < self.settle_until_ms {
             return WatchDecision::Ignore("settle_window");
         }
-        match self.should_pause_for_disconnect(now_ms, enabled, is_playing) {
-            Ok(()) => WatchDecision::Pause("active_device_disconnected"),
-            Err(reason) => WatchDecision::Ignore(reason),
-        }
+        self.decide_disconnect_action(now_ms, enabled, is_playing, "active_device_disconnected")
     }
 }
 
@@ -288,11 +365,12 @@ fn debug_log_event(ev: &DeviceEvent, decision: WatchDecision) {
                 .unwrap_or_else(|| "-".into()),
         ),
         DeviceEvent::EnginePaused { .. } => ("engine_paused", "-", "-".into()),
-        DeviceEvent::UserPaused { .. } => ("user_paused", "-", "-".into()),
+        DeviceEvent::Paused { source, .. } => ("paused", source.as_str(), "-".into()),
         DeviceEvent::Heartbeat { .. } => return,
     };
     let (act, reason) = match decision {
         WatchDecision::Pause(r) => ("pause", r),
+        WatchDecision::PauseAlreadyDone(r) => ("pause_already_done", r),
         WatchDecision::Ignore(r) => ("ignore", r),
     };
     eprintln!("[device-watch] event={kind} role={role} id={id} decision={act} reason={reason}");
@@ -308,25 +386,36 @@ pub fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-/// Process a batch of events through `state` and invoke `on_pause` whenever a disconnect pause fires.
-pub fn process_events_with(
+/// Process a batch of events through `state`:
+/// - `on_pause()` is invoked when `WatchDecision::Pause(_)` fires (which also implies a toast),
+/// - `on_toast()` is invoked when `WatchDecision::PauseAlreadyDone(_)` fires (no duplicate pause).
+pub fn process_events_with_toast(
     state: &mut DeviceWatchState,
     events: impl IntoIterator<Item = DeviceEvent>,
     enabled: bool,
     mut is_playing: bool,
     mut on_pause: impl FnMut(),
+    mut on_toast: impl FnMut(),
 ) -> usize {
-    let mut pauses = 0usize;
+    let mut actions = 0usize;
     for ev in events {
         let decision = state.handle(ev.clone(), enabled, is_playing);
         debug_log_event(&ev, decision);
-        if matches!(decision, WatchDecision::Pause(_)) {
-            is_playing = false;
-            pauses += 1;
-            on_pause();
+        match decision {
+            WatchDecision::Pause(_) => {
+                is_playing = false;
+                actions += 1;
+                on_pause();
+            }
+            WatchDecision::PauseAlreadyDone(_) => {
+                is_playing = false;
+                actions += 1;
+                on_toast();
+            }
+            WatchDecision::Ignore(_) => {}
         }
     }
-    pauses
+    actions
 }
 
 struct WatcherHandle {
@@ -369,8 +458,11 @@ pub fn notify_playback_started() {
     maybe_schedule_simulated_removal(active_id);
 }
 
-pub fn notify_user_paused() {
-    send_event(DeviceEvent::UserPaused { now_ms: now_ms() });
+pub fn notify_paused(source: PauseSource) {
+    send_event(DeviceEvent::Paused {
+        source,
+        now_ms: now_ms(),
+    });
 }
 
 pub fn notify_engine_paused() {
@@ -424,17 +516,25 @@ pub fn is_watcher_running() -> bool {
         .is_some_and(|l| l.lock().unwrap_or_else(|e| e.into_inner()).is_some())
 }
 
-pub async fn run_consumer_loop(
+pub async fn run_consumer_loop_with_toast(
     mut ev_rx: tokio::sync::mpsc::UnboundedReceiver<DeviceEvent>,
     initial_id: Option<String>,
     start_ms: u64,
     enabled: impl Fn() -> bool,
     is_playing: impl Fn() -> bool,
     mut on_pause: impl FnMut(),
+    mut on_toast: impl FnMut(),
 ) {
     let mut state = DeviceWatchState::new(initial_id, start_ms);
     while let Some(ev) = ev_rx.recv().await {
-        process_events_with(&mut state, [ev], enabled(), is_playing(), &mut on_pause);
+        process_events_with_toast(
+            &mut state,
+            [ev],
+            enabled(),
+            is_playing(),
+            &mut on_pause,
+            &mut on_toast,
+        );
     }
 }
 
@@ -478,17 +578,22 @@ pub fn start() {
                 None
             }
         });
-        run_consumer_loop(
+        run_consumer_loop_with_toast(
             ev_rx,
             initial_id,
             now_ms(),
             || crate::store::settings().get().pause_on_device_change,
             || super::controller::STATUS.peek().is_active(),
             || {
-                super::controller::pause();
+                super::controller::pause_from(PauseSource::DeviceWatcher);
                 crate::ui::toast(crate::i18n::t("player.device_disconnected_pause"));
                 #[cfg(debug_assertions)]
                 eprintln!("[device-watch] consumer: pause() called, toast queued");
+            },
+            || {
+                crate::ui::toast(crate::i18n::t("player.device_disconnected_pause"));
+                #[cfg(debug_assertions)]
+                eprintln!("[device-watch] consumer: pause_already_done, toast queued");
             },
         )
         .await;
@@ -915,7 +1020,7 @@ mod tests {
     fn consumer_processes_events_for_music_radio_and_podcasts_and_pauses_once() {
         let mut s = DeviceWatchState::new(Some("bt-jbl".into()), 0);
         let mut pauses = 0usize;
-        let count = process_events_with(
+        let count = process_events_with_toast(
             &mut s,
             [
                 DeviceEvent::PlaybackStarted {
@@ -937,6 +1042,7 @@ mod tests {
             true,
             true,
             || pauses += 1,
+            || {},
         );
         assert_eq!(count, 1);
         assert_eq!(pauses, 1);
@@ -971,7 +1077,7 @@ mod tests {
         let p_cnt = pauses.clone();
 
         let task = tokio::spawn(async move {
-            run_consumer_loop(
+            run_consumer_loop_with_toast(
                 rx,
                 Some("hp-1".into()),
                 0,
@@ -981,6 +1087,7 @@ mod tests {
                     playing.store(false, Ordering::SeqCst);
                     p_cnt.fetch_add(1, Ordering::SeqCst);
                 },
+                || {},
             )
             .await;
         });
@@ -1035,7 +1142,14 @@ mod tests {
 
         // Case 2: user paused manually -> removal 500ms later must NOT toast/pause again.
         let mut s2 = DeviceWatchState::new(Some("bt-jbl".into()), 0);
-        s2.handle(DeviceEvent::UserPaused { now_ms: 4_000 }, true, false);
+        s2.handle(
+            DeviceEvent::Paused {
+                source: PauseSource::Ui,
+                now_ms: 4_000,
+            },
+            true,
+            false,
+        );
         let d3 = s2.handle(
             DeviceEvent::DeviceStateChanged {
                 id: "bt-jbl".into(),
@@ -1060,5 +1174,139 @@ mod tests {
             ),
             WatchDecision::Ignore("setting_off")
         );
+    }
+
+    #[test]
+    fn media_session_pause_and_removal_both_orders_and_manual_pauses_never_toast() {
+        // Order A: MediaSession pause arrives BEFORE active-endpoint removal (within 2s) ->
+        // toast once with PauseAlreadyDone, no duplicate pause.
+        let mut s1 = DeviceWatchState::new(Some("bt-jbl".into()), 0);
+        let mut pauses = 0usize;
+        let mut already_done_toasts = 0usize;
+        process_events_with_toast(
+            &mut s1,
+            [
+                DeviceEvent::Paused {
+                    source: PauseSource::MediaSession,
+                    now_ms: 4_000,
+                },
+                DeviceEvent::DeviceStateChanged {
+                    id: "bt-jbl".into(),
+                    usable: false,
+                    now_ms: 5_900,
+                },
+            ],
+            true,
+            false,
+            || pauses += 1,
+            || already_done_toasts += 1,
+        );
+        assert_eq!(pauses, 0);
+        assert_eq!(already_done_toasts, 1);
+
+        // Outside 2s window -> ignored as not_playing, no toast.
+        let mut s1_late = DeviceWatchState::new(Some("bt-jbl".into()), 0);
+        s1_late.handle(
+            DeviceEvent::Paused {
+                source: PauseSource::MediaSession,
+                now_ms: 4_000,
+            },
+            true,
+            false,
+        );
+        assert_eq!(
+            s1_late.handle(
+                DeviceEvent::DeviceStateChanged {
+                    id: "bt-jbl".into(),
+                    usable: false,
+                    now_ms: 6_100,
+                },
+                true,
+                false,
+            ),
+            WatchDecision::Ignore("not_playing")
+        );
+
+        // Order B1: Removal fires while playing (pauses + toasts), then MediaSession pause
+        // arrives 200ms later -> must NOT toast a second time.
+        let mut s2 = DeviceWatchState::new(Some("bt-jbl".into()), 0);
+        let mut p2 = 0usize;
+        let mut already_done_2 = 0usize;
+        process_events_with_toast(
+            &mut s2,
+            [
+                DeviceEvent::DeviceStateChanged {
+                    id: "bt-jbl".into(),
+                    usable: false,
+                    now_ms: 4_000,
+                },
+                DeviceEvent::Paused {
+                    source: PauseSource::MediaSession,
+                    now_ms: 4_200,
+                },
+            ],
+            true,
+            true,
+            || p2 += 1,
+            || already_done_2 += 1,
+        );
+        assert_eq!(p2, 1);
+        assert_eq!(already_done_2, 0);
+
+        // Order B2: Removal arrived while !is_playing (not_playing), then MediaSession pause
+        // arrives within 1.5s -> shows toast once with PauseAlreadyDone.
+        let mut s3 = DeviceWatchState::new(Some("bt-jbl".into()), 0);
+        assert_eq!(
+            s3.handle(
+                DeviceEvent::DeviceStateChanged {
+                    id: "bt-jbl".into(),
+                    usable: false,
+                    now_ms: 4_000,
+                },
+                true,
+                false,
+            ),
+            WatchDecision::Ignore("not_playing")
+        );
+        assert_eq!(
+            s3.handle(
+                DeviceEvent::Paused {
+                    source: PauseSource::MediaSession,
+                    now_ms: 5_400,
+                },
+                true,
+                false,
+            ),
+            WatchDecision::PauseAlreadyDone("media_session_after_removal")
+        );
+
+        // UI, InAppShortcut, and GlobalHotkey pauses never show the disconnect toast.
+        for src in [
+            PauseSource::Ui,
+            PauseSource::InAppShortcut,
+            PauseSource::GlobalHotkey,
+        ] {
+            let mut s = DeviceWatchState::new(Some("bt-jbl".into()), 0);
+            s.handle(
+                DeviceEvent::Paused {
+                    source: src,
+                    now_ms: 4_000,
+                },
+                true,
+                false,
+            );
+            assert_eq!(
+                s.handle(
+                    DeviceEvent::DeviceStateChanged {
+                        id: "bt-jbl".into(),
+                        usable: false,
+                        now_ms: 4_500,
+                    },
+                    true,
+                    false,
+                ),
+                WatchDecision::Ignore("not_playing")
+            );
+        }
     }
 }

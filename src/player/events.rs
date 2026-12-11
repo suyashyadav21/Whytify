@@ -52,7 +52,7 @@ pub fn handle_event(event: AudioEvent) {
         AudioEvent::DeviceLost => {
             let s = store::settings().get();
             if s.pause_on_device_change {
-                pause();
+                super::controller::pause_from(super::device_watch::PauseSource::DeviceLost);
             }
             let list = OUTPUT_DEVICES.peek().clone();
             if fallback_to_default_device(&s.output_device, &list) {

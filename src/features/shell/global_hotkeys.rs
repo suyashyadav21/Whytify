@@ -445,7 +445,7 @@ struct LiveDispatcher<'a> {
 
 impl HotkeyDispatcher for LiveDispatcher<'_> {
     fn toggle_pause(&mut self) {
-        ctl::toggle_pause();
+        ctl::toggle_pause_from(ctl::PauseSource::GlobalHotkey);
     }
     fn next(&mut self) {
         ctl::next();

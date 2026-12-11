@@ -148,8 +148,8 @@ pub async fn run(hwnd: isize) {
 fn apply(key: Key) {
     match key {
         Key::Play => controller::resume(),
-        Key::Pause | Key::Stop => controller::pause(),
-        Key::Toggle => controller::toggle_pause(),
+        Key::Pause | Key::Stop => controller::pause_from(controller::PauseSource::MediaSession),
+        Key::Toggle => controller::toggle_pause_from(controller::PauseSource::MediaSession),
         Key::Next => controller::next(),
         Key::Previous => controller::previous(),
         Key::SeekBy(d) => controller::seek_by(d),
