@@ -137,6 +137,7 @@ pub fn Shell() -> Element {
             crate::features::listen::ListenDialog {}
             crate::features::tracks::tag_dialog::TagEditorDialog {}
             super::window::TrayHost {}
+            super::global_hotkeys::GlobalHotkeysHost {}
             super::palette::CommandPalette {}
         }
     }

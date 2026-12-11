@@ -51,13 +51,18 @@ pub fn on_close_requested() {
 /// `CloseRequested`, so the save happens here.)
 pub fn request_close(window: &DesktopContext) {
     on_close_requested();
-    window.set_close_behavior(close_behaviour(hides_on_close()));
+    let hide = hides_on_close();
+    if !hide {
+        window.remove_all_shortcuts();
+    }
+    window.set_close_behavior(close_behaviour(hide));
     window.close();
 }
 
 /// Quit for real, whatever the close setting says.
 pub fn quit(window: &DesktopContext) {
     before_exit();
+    window.remove_all_shortcuts();
     window.set_close_behavior(WindowCloseBehaviour::WindowCloses);
     window.close();
 }
@@ -74,6 +79,17 @@ fn show(window: &DesktopContext) {
     window.set_visible(true);
     window.set_minimized(false);
     window.set_focus();
+}
+
+/// Toggle window visibility from a global hotkey: restore & focus if hidden/minimized,
+/// otherwise hide to the tray.
+pub fn toggle_show_hide(window: &DesktopContext) {
+    if !window.is_visible() || window.is_minimized() {
+        show(window);
+    } else {
+        crate::player::session::save_before_exit();
+        window.set_visible(false);
+    }
 }
 
 fn tray_image() -> Option<Icon> {

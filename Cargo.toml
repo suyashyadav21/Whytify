@@ -56,6 +56,8 @@ md-5 = "0.11"
 roxmltree = "0.20"
 # Charset decoder for non-UTF-8 podcast RSS feeds (already in Cargo.lock).
 encoding_rs = "0.8"
+# Global hotkeys (already in Cargo.lock via dioxus-desktop; MIT OR Apache-2.0).
+global-hotkey = "0.7"
 
 [profile.dev]
 debug = 0

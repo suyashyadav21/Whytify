@@ -327,13 +327,34 @@ pub fn sync_enabled(enabled: bool) {
     }
 }
 
-pub fn start() {
+#[cfg(test)]
+pub fn is_watcher_running() -> bool {
+    WATCHER
+        .get()
+        .is_some_and(|l| l.lock().unwrap_or_else(|e| e.into_inner()).is_some())
+}
+
+pub async fn run_consumer_loop(
+    mut ev_rx: tokio::sync::mpsc::UnboundedReceiver<DeviceEvent>,
+    initial_id: Option<String>,
+    start_ms: u64,
+    enabled: impl Fn() -> bool,
+    is_playing: impl Fn() -> bool,
+    mut on_pause: impl FnMut(),
+) {
+    let mut state = DeviceWatchState::new(initial_id, start_ms);
+    while let Some(ev) = ev_rx.recv().await {
+        process_events_with(&mut state, [ev], enabled(), is_playing(), &mut on_pause);
+    }
+}
+
+pub fn start_thread_with_channel() -> Option<tokio::sync::mpsc::UnboundedReceiver<DeviceEvent>> {
     let lock = WATCHER.get_or_init(|| Mutex::new(None));
     let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_some() {
-        return;
+        return None;
     }
-    let (ev_tx, mut ev_rx) = tokio::sync::mpsc::unbounded_channel::<DeviceEvent>();
+    let (ev_tx, ev_rx) = tokio::sync::mpsc::unbounded_channel::<DeviceEvent>();
     let tx_lock = EVENT_TX.get_or_init(|| Mutex::new(None));
     *tx_lock.lock().unwrap_or_else(|e| e.into_inner()) = Some(ev_tx);
 
@@ -346,17 +367,27 @@ pub fn start() {
         .ok();
 
     *guard = Some(WatcherHandle { stop_tx, join });
+    Some(ev_rx)
+}
+
+pub fn start() {
+    let Some(ev_rx) = start_thread_with_channel() else {
+        return;
+    };
 
     dioxus::prelude::spawn(async move {
-        let mut state = DeviceWatchState::new(current_default_console_id(), now_ms());
-        while let Some(ev) = ev_rx.recv().await {
-            let enabled = crate::store::settings().get().pause_on_device_change;
-            let playing = super::controller::STATUS.peek().is_active();
-            process_events_with(&mut state, [ev], enabled, playing, || {
+        run_consumer_loop(
+            ev_rx,
+            current_default_console_id(),
+            now_ms(),
+            || crate::store::settings().get().pause_on_device_change,
+            || super::controller::STATUS.peek().is_active(),
+            || {
                 super::controller::pause();
                 crate::ui::toast(crate::i18n::t("player.device_disconnected_pause"));
-            });
-        }
+            },
+        )
+        .await;
     });
 }
 
@@ -805,5 +836,70 @@ mod tests {
         );
         assert_eq!(count, 1);
         assert_eq!(pauses, 1);
+    }
+
+    #[test]
+    fn bluetooth_stereo_to_hands_free_switch_does_not_pause() {
+        let mut s = DeviceWatchState::new(Some("bt-jbl-stereo".into()), 0);
+        // Call app starts and Windows switches default to Hands-Free without removing Stereo.
+        let d = s.handle(
+            DeviceEvent::DefaultRenderChanged {
+                role: AudioRole::Console,
+                new_id: Some("bt-jbl-hfp".into()),
+                now_ms: 5_000,
+            },
+            true,
+            true,
+        );
+        assert!(matches!(d, WatchDecision::Ignore(_)));
+        assert_eq!(s.active_id.as_deref(), Some("bt-jbl-hfp"));
+    }
+
+    #[tokio::test]
+    async fn async_consumer_loop_receives_fake_events_and_pauses_via_channel() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let playing = Arc::new(AtomicBool::new(true));
+        let pauses = Arc::new(AtomicUsize::new(0));
+        let p_flag = playing.clone();
+        let p_cnt = pauses.clone();
+
+        let task = tokio::spawn(async move {
+            run_consumer_loop(
+                rx,
+                Some("hp-1".into()),
+                0,
+                || true,
+                move || p_flag.load(Ordering::SeqCst),
+                move || {
+                    playing.store(false, Ordering::SeqCst);
+                    p_cnt.fetch_add(1, Ordering::SeqCst);
+                },
+            )
+            .await;
+        });
+
+        tx.send(DeviceEvent::DeviceStateChanged {
+            id: "hp-1".into(),
+            usable: false,
+            now_ms: 5_000,
+        })
+        .unwrap();
+        drop(tx);
+        task.await.unwrap();
+        assert_eq!(pauses.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn com_listener_registers_and_unregisters_live() {
+        stop();
+        assert!(!is_watcher_running());
+        let rx = start_thread_with_channel();
+        assert!(rx.is_some());
+        assert!(is_watcher_running());
+        stop();
+        assert!(!is_watcher_running());
     }
 }

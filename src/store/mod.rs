@@ -21,8 +21,8 @@ use std::sync::OnceLock;
 pub use library::Library;
 pub use podcasts::PodcastsStore;
 pub use settings::{
-    AudioQuality, DoubleClickAction, LanguagePref, ReverbPreset, Settings, SettingsChange,
-    ThemePref, ACCENT_IDS,
+    AudioQuality, DoubleClickAction, GlobalHotkeyAction, LanguagePref, ReverbPreset, Settings,
+    SettingsChange, ThemePref, ACCENT_IDS,
 };
 pub use versioned::{Store, StoreError};
 

@@ -3,6 +3,7 @@ use super::customize::Customization;
 use super::versioned::Versioned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
+use std::collections::HashMap;
 
 /// Accent colour presets. The UI maps each id to concrete colours.
 pub const ACCENT_IDS: [&str; 7] = [
@@ -32,6 +33,30 @@ pub fn validate_lb_url(raw: &str) -> Result<String, &'static str> {
         return Err("scrobble.err.lb_url");
     }
     Ok(trimmed.to_owned())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GlobalHotkeyAction {
+    PlayPause,
+    Next,
+    Previous,
+    VolumeUp,
+    VolumeDown,
+    Mute,
+    ShowHide,
+}
+
+impl GlobalHotkeyAction {
+    pub const ALL: [Self; 7] = [
+        Self::PlayPause,
+        Self::Next,
+        Self::Previous,
+        Self::VolumeUp,
+        Self::VolumeDown,
+        Self::Mute,
+        Self::ShowHide,
+    ];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -421,6 +446,12 @@ pub struct Settings {
     /// Delete downloaded podcast episode files after they are marked played (off by default).
     #[serde(default, deserialize_with = "lenient")]
     pub podcast_delete_after_played: bool,
+    /// Enable system-wide global hotkeys (opt-in, off by default).
+    #[serde(default, deserialize_with = "lenient")]
+    pub global_hotkeys_enabled: bool,
+    /// Action -> canonical physical key combo (e.g. `"Ctrl+Alt+Space"`).
+    #[serde(default)]
+    pub global_hotkeys: HashMap<GlobalHotkeyAction, String>,
     /// Show the current song as "Listening to" in Discord (opt-in; talks only to local Discord).
     #[serde(deserialize_with = "lenient")]
     pub discord_enabled: bool,
@@ -499,6 +530,8 @@ impl Default for Settings {
             podcasts_enabled: false,
             podcast_refresh_on_launch: false,
             podcast_delete_after_played: false,
+            global_hotkeys_enabled: false,
+            global_hotkeys: HashMap::new(),
             discord_enabled: false,
             discord_app_id: String::new(),
             provider_audius: false,
@@ -556,6 +589,8 @@ pub enum SettingsChange {
     PodcastsEnabled(bool),
     PodcastRefreshOnLaunch(bool),
     PodcastDeleteAfterPlayed(bool),
+    GlobalHotkeysEnabled(bool),
+    GlobalHotkeys(HashMap<GlobalHotkeyAction, String>),
     DiscordEnabled(bool),
     DiscordAppId(String),
     ProviderAudius(bool),
@@ -621,6 +656,8 @@ impl Settings {
             SettingsChange::PodcastsEnabled(v) => next.podcasts_enabled = v,
             SettingsChange::PodcastRefreshOnLaunch(v) => next.podcast_refresh_on_launch = v,
             SettingsChange::PodcastDeleteAfterPlayed(v) => next.podcast_delete_after_played = v,
+            SettingsChange::GlobalHotkeysEnabled(v) => next.global_hotkeys_enabled = v,
+            SettingsChange::GlobalHotkeys(v) => next.global_hotkeys = v,
             SettingsChange::DiscordEnabled(v) => next.discord_enabled = v,
             SettingsChange::DiscordAppId(v) => {
                 next.discord_app_id = v.trim().chars().take(64).collect();
@@ -707,7 +744,7 @@ fn sanitize_peq_presets(presets: Vec<PeqPreset>) -> Vec<PeqPreset> {
 
 impl Versioned for Settings {
     const FILE: &'static str = "settings.json";
-    const VERSION: u32 = 12;
+    const VERSION: u32 = 13;
 
     /// v0 files used `lang` (a code), `dark` (bool) and `cache_mb`.
     /// v1 files predate `provider_audius`; v2 files predate `provider_jamendo`;
@@ -786,6 +823,12 @@ impl Versioned for Settings {
                 .or_insert(Value::Bool(false));
             o.entry("podcast_delete_after_played")
                 .or_insert(Value::Bool(false));
+        }
+        if from <= 12 {
+            o.entry("global_hotkeys_enabled")
+                .or_insert(Value::Bool(false));
+            o.entry("global_hotkeys")
+                .or_insert(Value::Object(serde_json::Map::new()));
         }
         doc
     }
@@ -1226,6 +1269,20 @@ mod tests {
         assert!(!s.podcast_refresh_on_launch);
         assert!(!s.podcast_delete_after_played);
         assert!(s.radio_enabled);
+    }
+
+    #[test]
+    fn v12_settings_migrates_to_v13_with_global_hotkeys_off() {
+        let d = dir();
+        std::fs::write(
+            d.join("settings.json"),
+            br#"{"version":12,"podcasts_enabled":true}"#,
+        )
+        .unwrap();
+        let s = Store::<Settings>::open(&d).get();
+        assert!(!s.global_hotkeys_enabled);
+        assert!(s.global_hotkeys.is_empty());
+        assert!(s.podcasts_enabled);
     }
 }
 
