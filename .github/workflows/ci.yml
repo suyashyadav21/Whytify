@@ -3,7 +3,17 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - 'NOTICE.md'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - 'NOTICE.md'
 
 permissions:
   contents: read
@@ -31,6 +41,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+
+      - name: JS tests
+        shell: pwsh
+        run: |
+          $jsTests = Get-ChildItem -Path tools\js-tests -Filter '*.test.mjs' -File | Sort-Object Name | ForEach-Object { $_.FullName }
+          if (-not $jsTests -or $jsTests.Count -eq 0) { Write-Error 'No *.test.mjs files found in tools\js-tests'; exit 1 }
+          Write-Host "Running $($jsTests.Count) JS test file(s)..."
+          & node --test @jsTests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Install Rust toolchain (from rust-toolchain.toml)
         shell: pwsh
         run: |
@@ -40,11 +65,10 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: tools/package-lock.json
+      - name: Third-party notices are current and permissive
+        run: |
+          node scripts/gen-notices.mjs --check
+          git diff --exit-code -- THIRD_PARTY_NOTICES.md
 
       - name: Build CSS and verify committed assets/main.css is up to date
         shell: pwsh
@@ -63,15 +87,6 @@ jobs:
 
       - name: Rust tests
         run: cargo test --locked
-
-      - name: JS tests
-        shell: pwsh
-        run: node --test tools/js-tests
-
-      - name: Third-party notices are current and permissive
-        run: |
-          node scripts/gen-notices.mjs --check
-          git diff --exit-code -- THIRD_PARTY_NOTICES.md
 
   deny:
     runs-on: windows-latest

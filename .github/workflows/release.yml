@@ -35,7 +35,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: '22'
           cache: npm
           cache-dependency-path: tools/package-lock.json
 
@@ -46,7 +46,9 @@ jobs:
       - name: Verify tag matches Cargo.toml version (allowing -rc suffixes)
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $rawTag = "${{ github.ref_name }}"
+          if ($rawTag -notmatch '^v(.+)$') { throw "Tag '$rawTag' must start with 'v'" }
+          $tag = $Matches[1]
           $baseTag = ($tag -split '-')[0]
           $toml = Get-Content Cargo.toml -Raw
           if ($toml -notmatch '(?m)^version\s*=\s*"([^"]+)"') { throw 'Missing version in Cargo.toml' }
@@ -86,8 +88,9 @@ jobs:
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true
           files: |
-            dist/*.zip
-            dist/*-setup.exe
+            dist/Whytify-*-windows-x64-portable.zip
+            dist/Whytify-*-windows-x64-setup.exe
             dist/SHA256SUMS.txt

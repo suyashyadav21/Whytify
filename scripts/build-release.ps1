@@ -25,6 +25,23 @@ if (-not $SkipChecks) {
   & (Join-Path $PSScriptRoot 'verify-action-pins.ps1')
   if ($LASTEXITCODE -ne 0) { throw 'verify-action-pins.ps1 failed' }
 
+  Write-Host '==> JS tests (tools\js-tests\*.test.mjs)'
+  $JsTests = Get-ChildItem -Path (Join-Path $Root 'tools\js-tests') -Filter '*.test.mjs' -File | Sort-Object Name | ForEach-Object { $_.FullName }
+  if (-not $JsTests -or $JsTests.Count -eq 0) {
+    throw 'No *.test.mjs files found in tools\js-tests'
+  }
+  Write-Host "Running $($JsTests.Count) JS test file(s)..."
+  & node --test @JsTests
+  if ($LASTEXITCODE -ne 0) { throw 'node --test failed' }
+
+  Write-Host '==> THIRD_PARTY_NOTICES.md check'
+  node scripts/gen-notices.mjs --check
+  if ($LASTEXITCODE -ne 0) { throw 'gen-notices.mjs --check failed' }
+
+  Write-Host '==> cargo deny check bans licenses sources'
+  cargo deny check bans licenses sources
+  if ($LASTEXITCODE -ne 0) { throw 'cargo deny check failed' }
+
   Write-Host '==> CSS freshness check'
   Push-Location (Join-Path $Root 'tools')
   try {
@@ -49,18 +66,6 @@ if (-not $SkipChecks) {
   Write-Host '==> cargo test --locked'
   cargo test --locked
   if ($LASTEXITCODE -ne 0) { throw 'cargo test failed' }
-
-  Write-Host '==> node --test tools/js-tests'
-  node --test tools/js-tests
-  if ($LASTEXITCODE -ne 0) { throw 'node --test tools/js-tests failed' }
-
-  Write-Host '==> cargo deny check bans licenses sources'
-  cargo deny check bans licenses sources
-  if ($LASTEXITCODE -ne 0) { throw 'cargo deny check failed' }
-
-  Write-Host '==> THIRD_PARTY_NOTICES.md check'
-  node scripts/gen-notices.mjs --check
-  if ($LASTEXITCODE -ne 0) { throw 'gen-notices.mjs --check failed' }
 }
 
 Write-Host '==> cargo build --release --locked'
