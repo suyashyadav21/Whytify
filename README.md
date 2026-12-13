@@ -10,7 +10,7 @@ No account, no telemetry, no ads, and no auto-updater.
 ## Features
 
 - **Local-first storage**: Library, playlists, folders, smart playlists, likes, play history, settings, and offline downloads are stored locally in `%APPDATA%\Whytify` (`WHYTIFY_DATA_DIR` overrides).
-- **Library tools**: Playlist folders, M3U8/CSV export, rule-based smart playlists, near-linear duplicate finder with undoable merge, watched local music folders, and an inline tag editor (MP3, FLAC, M4A) with automatic backups.
+- **Library tools**: Playlist folders, M3U8/CSV export, rule-based smart playlists, near-linear duplicate finder with undoable merge, watched local music folders, and an inline tag editor (MP3, FLAC; M4A experimental) with automatic backups.
 - **Playback & audio effects**: Loopback audio proxy (`127.0.0.1`) with per-launch token, 10-band graphic EQ and parametric EQ, speed, pitch (Signalsmith Stretch), reverb, bass boost, real-time loudness leveling, ReplayGain / EBU R128 loudness normalization (`-14 LUFS`), crossfade, A–B loop, mini player, and sleep timer.
 - **Catalog, fallback & imports**: Unauthenticated YouTube Music catalog (`ytmapi-rs`), optional `yt-dlp` fallback, opt-in SoundCloud / Audius / Jamendo / Internet Archive providers, and Spotify / Apple Music / YouTube playlist import.
 - **Opt-in discovery & scrobbling** *(all off by default)*: Synchronized lyrics (YTM / LRCLIB) with optional translation, ListenBrainz & Last.fm scrobbling (secrets stored in Windows Credential Manager), Internet Radio (Radio Browser with ICY metadata stripping), Podcasts (RSS/OPML, per-feed speed, resume, offline downloads), and Discord Rich Presence.
@@ -62,6 +62,21 @@ Whytify has **no account, no telemetry, no analytics, no crash reporting, and no
 - **Where are my playlists and settings stored?** In `%APPDATA%\Whytify` (never modified without your action; audio files on disk are only edited when you click **Save** in the Tag Editor).
 - **Where are scrobbling tokens stored?** In Windows Credential Manager — never in `settings.json`, logs, or app backups.
 - **Does Whytify auto-update?** No. Check [GitHub Releases](https://github.com/suyashyadav21/Whytify/releases) when you want to update.
+
+## Known Limitations
+
+- **Windows only**: Targets Windows 10 and 11 (x64) with Microsoft Edge WebView2.
+- **Unsigned builds**: Binaries are not code-signed, so Windows Defender SmartScreen may warn on first run; verify downloaded files against `SHA256SUMS.txt` using `Get-FileHash`.
+- **No automatic updates**: Check [GitHub Releases](https://github.com/suyashyadav21/Whytify/releases) to install newer versions.
+- **M4A tag editing is experimental**: MP3 and FLAC are tested with real generated fixtures, while M4A tag editing is not yet covered by a real fixture test (automatic pre-edit backups are enabled by default).
+- **Unofficial external interfaces**: YouTube, Spotify, Apple Music, SoundCloud, and other third-party interfaces can change or break without notice.
+- **15 languages**: Only the original 15 locales are currently available.
+
+## Roadmap
+
+- Hindi, Arabic (RTL), and Bengali translations
+- Keyboard navigation and screen-reader accessibility pass
+- Dedicated user guide (`docs/USER-GUIDE.md`)
 
 ## Legal Notice
 

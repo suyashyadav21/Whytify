@@ -1006,6 +1006,7 @@
   "tag_editor.field.track_number": "Track number",
   "tag_editor.field.year": "Year",
   "tag_editor.loading": "Reading tags...",
+  "tag_editor.m4a_experimental": "M4A 标签编辑为实验性功能。默认情况下会在写入更改前保存备份副本。",
   "tag_editor.menu_action": "Edit tags",
   "tag_editor.playing_warning": "This file is currently playing. Playback must stop before saving.",
   "tag_editor.retry": "Retry",

@@ -21,6 +21,10 @@ $Version = $Matches[1]
 Write-Host "Building Whytify v$Version..." -ForegroundColor Cyan
 
 if (-not $SkipChecks) {
+  Write-Host '==> verify GitHub Action pins'
+  & (Join-Path $PSScriptRoot 'verify-action-pins.ps1')
+  if ($LASTEXITCODE -ne 0) { throw 'verify-action-pins.ps1 failed' }
+
   Write-Host '==> CSS freshness check'
   Push-Location (Join-Path $Root 'tools')
   try {

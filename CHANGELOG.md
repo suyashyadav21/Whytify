@@ -32,6 +32,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Real Windows Core Audio output-device disconnect detection (`IMMNotificationClient` on a dedicated COM thread, live-toggled with "Pause when headphones are unplugged"): pauses playback cleanly with a toast when the active output endpoint is unplugged, disabled, or disconnected (including Bluetooth headsets), while ignoring new plugs, manual output switches, non-active removals, startup, and sleep/resume settle windows.
 - Opt-in system-wide global hotkeys (`settings.json` v13) in Settings > Keyboard shortcuts (OFF by default, powered by `dioxus-desktop` / Win32 `RegisterHotKey`, no low-level keyboard hooks): supports Play/Pause, Next, Previous, Volume up/down (5%), Mute, and Show/Hide window (restoring minimized/tray windows), with physical-key recording, conflict/reserved-combo validation, per-binding registration error reporting, and suggested `Ctrl+Alt+<non-letter>` defaults.
 
+### Known Issues
+
+- M4A tag editing is **experimental** (no real M4A fixture test yet; pre-edit backups in `tag-backups/` are enabled by default).
+
 ## [0.2.6] - 2026-11-30
 
 ### Added

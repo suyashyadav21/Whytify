@@ -17,7 +17,7 @@ Before publishing `v0.3.0` publicly, you can verify the entire release pipeline 
 
 1. Push `main` and a pre-release tag `v0.3.0-rc1` (the release workflow accepts `-rc1` pre-release suffixes matching `Cargo.toml` `0.3.0`).
 2. Watch the **Release** workflow on GitHub Actions (`windows-latest`).
-   - Expect roughly **8–15 minutes** on a cold cache and **3–6 minutes** with a warm `Swatinem/rust-cache`.
+   - Expect roughly **20–30 minutes** on a cold cache and **10–15 minutes** with a warm `Swatinem/rust-cache` (matching a ~21-minute local release build).
 3. Confirm a **Draft** release is created with `Whytify-0.3.0-windows-x64-setup.exe`, `Whytify-0.3.0-windows-x64-portable.zip`, and `SHA256SUMS.txt`.
 4. Download the draft assets, verify checksums locally, and delete the draft + `v0.3.0-rc1` tag once verified.
 

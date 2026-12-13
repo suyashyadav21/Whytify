@@ -1006,6 +1006,7 @@
   "tag_editor.field.track_number": "Track number",
   "tag_editor.field.year": "Year",
   "tag_editor.loading": "Reading tags...",
+  "tag_editor.m4a_experimental": "La modifica dei tag M4A è sperimentale. Per impostazione predefinita viene salvata una copia di backup prima di scrivere.",
   "tag_editor.menu_action": "Edit tags",
   "tag_editor.playing_warning": "This file is currently playing. Playback must stop before saving.",
   "tag_editor.retry": "Retry",

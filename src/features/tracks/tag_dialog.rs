@@ -229,6 +229,11 @@ pub fn TagEditorDialog() -> Element {
                             {t_args("tag_editor.err.unsupported", &[("ext", &format_label())])}
                         }
                     }
+                    if writable() && format_label().eq_ignore_ascii_case("m4a") {
+                        div { class: "rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300",
+                            {t("tag_editor.m4a_experimental")}
+                        }
+                    }
                     if is_playing && writable() {
                         div { class: "rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300",
                             {t("tag_editor.playing_warning")}
