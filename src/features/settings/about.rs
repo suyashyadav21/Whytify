@@ -139,6 +139,16 @@ pub fn About() -> Element {
             Row { label: "Whytify", help: t_args("settings.about.version", &[("version", app_version())]),
                 span { class: "text-sm text-muted", {t("settings.about.tagline")} }
             }
+            Row { label: t("settings.about.source"), help: "https://github.com/suyashyadav21/Whytify",
+                Button {
+                    variant: ButtonVariant::Secondary,
+                    icon: "external-link",
+                    onclick: move |_| {
+                        let _ = open::that("https://github.com/suyashyadav21/Whytify");
+                    },
+                    {t("settings.about.open_repo")}
+                }
+            }
             EngineRow {}
         }
         p { class: "mt-4 text-sm text-muted", {t("settings.about.tos_note")} }

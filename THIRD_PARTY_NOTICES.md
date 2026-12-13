@@ -1,6 +1,6 @@
 # Third-party notices
 
-Whytify itself is licensed under **MIT OR Apache-2.0** (see `LICENSE-MIT` and `LICENSE-APACHE`).
+Whytify itself is licensed under the **MIT License** (see `LICENSE` and `NOTICE.md`).
 It is built from the third-party components listed below. Each is used under its own license, and the
 texts or pointers required by those licenses are reproduced here. This file is shipped in the portable
 zip and the installer, and is regenerated with `node scripts/gen-notices.mjs` (see `docs/RELEASING.md`).
@@ -17,7 +17,7 @@ zip and the installer, and is regenerated with `node scripts/gen-notices.mjs` (s
 | Signalsmith Stretch (`signalsmith-stretch` 1.3.2, JS/WASM build) | 1.3.2 | MIT | Pitch shifting for the sound effects: `assets/fx_stretch.js` (vendored unmodified, wrapped in a function), run in an AudioWorklet |
 | yt-dlp | latest official release | Unlicense (public domain dedication) | **Not distributed in this repository or in Whytify's release files.** If you agree, Whytify downloads the official release from github.com/yt-dlp/yt-dlp at runtime (verified against the published SHA2-256SUMS) and runs it as a separate program. |
 | Microsoft Edge WebView2 Runtime | Evergreen | Microsoft Software License Terms | **Not distributed.** Already present on Windows 11 and current Windows 10; the installer links to Microsoft's bootstrapper if it is missing. |
-| Whytify mark and icon | n/a | MIT OR Apache-2.0 (original work of the project owner) | `assets/branding/` |
+| Whytify mark and icon | n/a | MIT (original work of the project owner) | `assets/branding/` |
 
 The Rust crates linked into the Windows build (including `souvlaki` (MIT), `arboard`, `sys-locale`,
 `sha2`, `rfd`, `ytmapi-rs` (MIT), `reqwest`, `axum`, `tokio`, `serde`, Dioxus and `option-ext` (MPL-2.0))

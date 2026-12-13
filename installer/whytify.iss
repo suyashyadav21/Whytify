@@ -1,8 +1,8 @@
 ; Whytify installer (Inno Setup 6). Per-user install, no administrator rights needed.
 ;
 ; Build locally (after `cargo build --release` and staging the files):
-;   ISCC.exe /DAppVersion=0.2.6 /DStageDir=C:\path\to\stage\Whytify /DOutDir=C:\path\to\dist installer\whytify.iss
-; StageDir must contain whytify.exe, README.md, LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md.
+;   ISCC.exe /DAppVersion=0.3.0 /DStageDir=C:\path\to\stage\Whytify /DOutDir=C:\path\to\dist installer\whytify.iss
+; StageDir must contain whytify.exe, README.md, LICENSE, NOTICE.md, THIRD_PARTY_NOTICES.md, and licenses\.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -16,6 +16,8 @@
 
 #define AppName "Whytify"
 #define AppExe "whytify.exe"
+#define AppPublisher "Suyash Yadav"
+#define AppURL "https://github.com/suyashyadav21/Whytify"
 #define WebView2Link "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 
 [Setup]
@@ -24,6 +26,10 @@ AppId={{25C171D0-D84F-4F14-8E6F-3B0A94AC21AD}
 AppName={#AppName}
 AppVersion={#AppVersion}
 VersionInfoVersion={#AppVersion}
+AppPublisher={#AppPublisher}
+AppPublisherURL={#AppURL}
+AppSupportURL={#AppURL}/issues
+AppUpdatesURL={#AppURL}/releases
 DefaultDirName={autopf}\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
@@ -38,7 +44,7 @@ UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-LicenseFile=..\LICENSE-MIT
+LicenseFile=..\LICENSE
 CloseApplications=yes
 RestartApplications=no
 
@@ -52,9 +58,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#StageDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#StageDir}\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#StageDir}\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

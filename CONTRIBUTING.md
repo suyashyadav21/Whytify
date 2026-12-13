@@ -5,7 +5,7 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Clean-room provenance rule (important)
 
-Whytify is a clean-room project published under **MIT OR Apache-2.0**. To keep it that way:
+Whytify is a clean-room project published under the **MIT License**. To keep it that way:
 
 - **Do not copy code, text, strings, icons or assets from other applications** unless their license is
   compatible and you record it (see below). In particular never copy from GPL, AGPL, LGPL, PolyForm,
@@ -14,15 +14,14 @@ Whytify is a clean-room project published under **MIT OR Apache-2.0**. To keep i
 - Write your own implementation from public documentation and your own understanding. Ideas and general
   behaviour are free; expression is not.
 - Every new dependency or bundled asset (crate, font, icon, image) needs a license that is compatible
-  with MIT OR Apache-2.0 distribution. Add it in the same pull request and regenerate
+  with MIT distribution. Add it in the same pull request and regenerate
   `THIRD_PARTY_NOTICES.md` (see "Dependencies" below).
 - UI strings are written fresh (Turkish and English); do not lift wording from other apps.
 
-## Your contribution is dual-licensed
+## Your contribution is under MIT
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in Whytify
-by you, as defined in the Apache-2.0 license, shall be dual licensed under MIT OR Apache-2.0, without any
-additional terms or conditions.
+by you shall be licensed under the MIT License, without any additional terms or conditions.
 
 We use a simple Developer Certificate of Origin (DCO 1.1) statement instead of a CLA. Sign off each commit
 with `git commit -s`, which adds `Signed-off-by: Your Name <you@example.com>` and means you certify that:
@@ -51,6 +50,7 @@ cd tools; npm run css; cd ..
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+node --test tools/js-tests
 cargo deny check          # needs: cargo install cargo-deny --locked
 ```
 
