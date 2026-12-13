@@ -32,7 +32,7 @@ arboard = { version = "3", default-features = false }
 # Cover palette extraction (JPEG/PNG/WebP decode only). MIT OR Apache-2.0.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # Local file tags and embedded covers (ID3, MP4, Vorbis, FLAC...). MIT OR Apache-2.0.
-lofty = "0.25"
+lofty = "0.26"
 # Discord "Listening to" status over the local Discord IPC socket. MIT.
 discord-rich-presence = "1.1"
 # Share links: playlists are stored as signed Nostr events on public relays (see docs/PRIVACY.md).
