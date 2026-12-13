@@ -1,6 +1,3 @@
-# Continuous integration. Third-party actions are pinned by MAJOR version tag (e.g. @v4) for readability;
-# for stricter supply-chain hygiene, pin each to a full commit SHA before the first release (Dependabot
-# keeps SHA-pinned actions up to date).
 name: CI
 
 on:
@@ -22,9 +19,8 @@ jobs:
   check:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The toolchain version comes from rust-toolchain.toml; rustup installs it on first use.
       - name: Install Rust toolchain (from rust-toolchain.toml)
         shell: pwsh
         run: |
@@ -32,15 +28,15 @@ jobs:
           rustup component add rustfmt clippy
           rustc --version
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f838c40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: tools/package-lock.json
 
-      - name: Build CSS and make sure the committed file is up to date
+      - name: Build CSS and verify committed assets/main.css is up to date
         shell: pwsh
         working-directory: tools
         run: |
@@ -55,12 +51,12 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Test
+      - name: Rust tests
         run: cargo test --locked
 
-      - name: JS tests (class checker, motion rules, reverb impulse responses)
-        shell: bash
-        run: node --test tests/js/*.test.mjs
+      - name: JS tests
+        shell: pwsh
+        run: node --test tools/js-tests
 
       - name: Third-party notices are current and permissive
         run: |
@@ -70,9 +66,9 @@ jobs:
   deny:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
         with:
           tool: cargo-deny
-      - name: cargo deny
-        run: cargo deny check
+      - name: cargo deny (bans, licenses, sources)
+        run: cargo deny check bans licenses sources

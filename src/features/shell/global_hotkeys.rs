@@ -694,8 +694,11 @@ mod tests {
         );
     }
 
+    static TEST_REC_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn production_callback_runs_safely_outside_dioxus_runtime() {
+        let _g = TEST_REC_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         set_recording(false);
         let (tx, mut rx) = unbounded_channel();
         let actions = GlobalHotkeyAction::ALL;
@@ -719,6 +722,7 @@ mod tests {
 
     #[test]
     fn recording_atomic_suppresses_production_callback() {
+        let _g = TEST_REC_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (tx, mut rx) = unbounded_channel();
         set_recording(true);
         std::thread::spawn({
@@ -771,6 +775,7 @@ mod tests {
             }
         }
 
+        let _g = TEST_REC_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         set_recording(false);
         let (tx, mut rx) = unbounded_channel();
         for action in GlobalHotkeyAction::ALL {

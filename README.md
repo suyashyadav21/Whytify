@@ -25,7 +25,7 @@ No account, no telemetry, no ads, and no auto-updater.
 Download either package from [GitHub Releases](https://github.com/suyashyadav21/Whytify/releases):
 
 1. **Installer** (`Whytify-0.3.0-windows-x64-setup.exe`): Per-user install (no administrator rights required), registers `whytify://` links, checks for WebView2, and keeps your data on uninstall unless you explicitly choose to remove it.
-2. **Portable** (`Whytify-0.3.0-windows-x64-portable.zip`): Extract anywhere and run `whytify.exe`. Includes `README.md`, `LICENSE`, `NOTICE.md`, `THIRD_PARTY_NOTICES.md`, and `licenses/`.
+2. **Portable** (`Whytify-0.3.0-windows-x64-portable.zip`): Extract anywhere and run `whytify.exe`. Includes `README.md`, `LICENSE`, `NOTICE.md`, `THIRD_PARTY_NOTICES.md`, and `licenses/`. By default, the portable build still stores user data in `%APPDATA%\Whytify`; set `WHYTIFY_DATA_DIR` to a folder next to the executable for a self-contained setup.
 
 ### Unsigned Build / SmartScreen Note & Checksum Verification
 

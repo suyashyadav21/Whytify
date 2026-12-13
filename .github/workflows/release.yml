@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain (from rust-toolchain.toml)
+        shell: pwsh
+        run: |
+          rustup show active-toolchain
+          rustup component add rustfmt clippy
+          rustc --version
+
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f838c40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-deny
+
+      - name: Verify tag matches Cargo.toml version (or pre-release of it)
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          $baseTag = ($tag -split '-')[0]
+          $toml = Get-Content Cargo.toml -Raw
+          if ($toml -notmatch '(?m)^version\s*=\s*"([^"]+)"') { throw 'Missing version in Cargo.toml' }
+          $pkgVer = $Matches[1]
+          if ($baseTag -ne $pkgVer) {
+            throw "Tag version ($tag / base $baseTag) does not match Cargo.toml ($pkgVer)"
+          }
+
+      - name: Build, check, package, and checksum
+        shell: pwsh
+        run: |
+          .\scripts\build-release.ps1
+          $setup = Get-ChildItem dist\*-windows-x64-setup.exe -ErrorAction SilentlyContinue
+          if (-not $setup) { throw 'Installer was not produced (ISCC.exe missing on runner)' }
+
+      - name: Create draft GitHub Release
+        uses: softprops/action-gh-release@ceb6a26d4ab1ac6773a072d0c1d6130913baae18 # v3.0.6
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            dist/Whytify-*-windows-x64-setup.exe
+            dist/Whytify-*-windows-x64-portable.zip
+            dist/SHA256SUMS.txt
