@@ -44,7 +44,7 @@ Compare the output hash with the matching line in `SHA256SUMS.txt`. If it matche
 
 ## Build from Source
 
-Requires Windows 10/11, MSVC Build Tools, Rust `1.95` (via `rust-toolchain.toml`), and Node.js 22+.
+Requires Windows 10/11, MSVC Build Tools, Rust `1.95` (via `rust-toolchain.toml`), and Node.js 22.
 
 ```powershell
 git clone https://github.com/suyashyadav21/Whytify.git
@@ -74,6 +74,7 @@ Whytify has **no account, no telemetry, no analytics, no crash reporting, and no
 
 ## Roadmap
 
+- Migrate off deprecated `rustls` 0.23.47+ API so `rustls` minor/patch updates can resume (currently pinned at `0.23.46`)
 - Hindi, Arabic (RTL), and Bengali translations
 - Keyboard navigation and screen-reader accessibility pass
 - Dedicated user guide (`docs/USER-GUIDE.md`)

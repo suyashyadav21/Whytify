@@ -30,7 +30,7 @@ it is public and kept with your sign-off. The full text is at <https://developer
 
 ## Setup
 
-Windows 10/11, MSVC build tools, Rust 1.95 (installed by `rustup` from `rust-toolchain.toml`), Node.js.
+Windows 10/11, MSVC build tools, Rust 1.95 (installed by `rustup` from `rust-toolchain.toml`), Node.js 22.
 
 ```powershell
 cd tools; npm ci; cd ..
@@ -50,7 +50,7 @@ cd tools; npm run css; cd ..
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test
-node --test tools/js-tests
+node --test (Get-ChildItem tools\js-tests -Filter *.test.mjs).FullName
 cargo deny check          # needs: cargo install cargo-deny --locked
 ```
 

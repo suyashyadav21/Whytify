@@ -23,13 +23,13 @@ Before publishing `v0.3.0` publicly, you can verify the entire release pipeline 
 
 ## 3. Local release build & verification
 
-Run the release script locally (requires MSVC Build Tools, Rust `1.95`, Node.js 22+, `cargo-deny`, and Inno Setup 6):
+Run the release script locally (requires MSVC Build Tools, Rust `1.95`, Node.js 22, `cargo-deny`, and Inno Setup 6):
 
 ```powershell
 .\scripts\build-release.ps1
 ```
 
-This runs CSS freshness, `cargo fmt`, `cargo clippy`, `cargo test`, `node --test tools/js-tests`, `cargo deny check bans licenses sources`, `node scripts/gen-notices.mjs --check`, and `cargo build --release --locked`, then writes `dist\Whytify-<ver>-windows-x64-portable.zip`, `dist\Whytify-<ver>-windows-x64-setup.exe`, and `dist\SHA256SUMS.txt`.
+This runs Action pin verification, `node --test` on `tools\js-tests\*.test.mjs`, `node scripts/gen-notices.mjs --check`, `cargo deny check bans licenses sources`, CSS freshness, `cargo fmt`, `cargo clippy`, `cargo test`, and `cargo build --release --locked`, then writes `dist\Whytify-<ver>-windows-x64-portable.zip`, `dist\Whytify-<ver>-windows-x64-setup.exe`, and `dist\SHA256SUMS.txt`.
 
 ## 4. Tagging and publishing a release
 

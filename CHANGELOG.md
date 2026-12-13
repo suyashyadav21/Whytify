@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- CI and release scripts now pass explicit `tools\js-tests\*.test.mjs` paths to `node --test` (fixing Node 22 failures), run cheap checks first (fail-fast), pin `node-version: '22'`, mark `-rc` tags as prereleases in draft releases, and group/limit Dependabot updates.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added
