@@ -39,7 +39,7 @@ jobs:
           cache: npm
           cache-dependency-path: tools/package-lock.json
 
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-deny
 
@@ -85,7 +85,7 @@ jobs:
           if (-not $setup) { throw 'Installer was not produced (ISCC.exe missing on runner)' }
 
       - name: Create draft GitHub Release
-        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           draft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
